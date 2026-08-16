@@ -103,10 +103,13 @@ RStudio is optional. The commands below use `Rscript` in a terminal.
    block into the **RStudio Terminal**, not the R Console:
 
 ```bash
+git clone https://github.com/SIRSAZOFDUCK/2026Luckraft.git
 cd 2026Luckraft
 Rscript -e 'source("renv/activate.R"); renv::restore()'
 Rscript analysis_main.R
 ```
+
+If you already have the repository, open a terminal in its root directory and run the final two commands.
 
 The run stops at the first failed source, analytical or output check. Successful
 completion ends with `Analysis complete`. Results are written to `output/`,
@@ -154,13 +157,12 @@ create formatted `.xlsx` publication workbooks; those presentation copies must
 be produced and checked against the CSV files separately if required for
 submission.
 
-## Reproducibility notes
+## Authors
 
-- The source hashes fix the analysis to the downloaded editions used for the
-  calendar-2025 study. A revised provider file fails the input check rather
-  than silently changing the results.
-- Suppressed NHS numerator counts are not silently set to zero. The backlog
-  analyses use an outcome-specific complete-case analysis and prespecified
-  assignments of 0, 2 and 4 where relevant.
-- All 106 named Sub-ICBs are retained; outcome-specific models use their
-  available quarterly or monthly records.
+**Ben Luckraft** and **Saran Shantikumar**, University of Warwick.
+August 2026
+
+The R code was reviewed, cross-checked and reorganised into a clear sequence of scripts with assistance from [Claude Code](https://claude.com/claude-code) (Anthropic) and [Codex](https://openai.com/codex/) (OpenAI). Codex was also used to expand the code comments in plain English and to draft and structure this README.
+
+Saran Shantikumar is the guarantor for this repository and reviewed and approved the final code, data outputs and documentation before release.
+

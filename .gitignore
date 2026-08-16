@@ -1,0 +1,16 @@
+.DS_Store
+.Rhistory
+.Rproj.user/
+
+# Local package library restored from renv.lock
+renv/library/
+renv/staging/
+
+# Source data are excluded while their placement instructions remain in Git
+data-raw/*
+!data-raw/README.md
+data-derived/
+
+# Generated analysis artefacts
+logs/
+output/

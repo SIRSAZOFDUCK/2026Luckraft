@@ -92,21 +92,29 @@ write_csv(  # Writes the complete area-characteristic summaries
   na = ""  # Writes missing values as empty fields
 )  # Finishes saving the Table 1 source
 
-# Express the three monthly backlog proportions as percentages for description.
+# Express all nine monthly open-referral proportions as percentages for description.
 backlog_data <- backlog_data %>%  # Starts with proportions on the zero-to-one scale
   mutate(  # Creates percentage-scale descriptive outcomes
     prolonged_percentage = 100 * prolonged_proportion,  # Converts prolonged backlog to percentage points
+    child_prolonged_percentage = 100 * child_prolonged_proportion_complete_case,  # Converts the child prolonged-referral share to percentage points
+    adult_prolonged_percentage = 100 * adult_prolonged_proportion_complete_case,  # Converts the adult prolonged-referral share to percentage points
     late_percentage_s2 = 100 * late_proportion_s2,  # Converts the midpoint late-contact scenario to percentage points
-    no_contact_percentage_s2 = 100 * no_contact_proportion_s2  # Converts the midpoint no-contact scenario to percentage points
+    no_contact_percentage_s2 = 100 * no_contact_proportion_s2,  # Converts the midpoint no-contact scenario to percentage points
+    child_late_published_percentage = 100 * child_late_published_proportion,  # Restores the published child late-contact percentage scale
+    child_no_contact_published_percentage = 100 * child_no_contact_published_proportion,  # Restores the published child no-contact percentage scale
+    adult_late_published_percentage = 100 * adult_late_published_proportion,  # Restores the published adult late-contact percentage scale
+    adult_no_contact_published_percentage = 100 * adult_no_contact_published_proportion  # Restores the published adult no-contact percentage scale
   )  # Finishes creating descriptive backlog percentages
 
 # List the three quarterly waiting-time outcomes.
 waiting_variables <- c("asd25", "asd25_child", "asd25_adult")  # Sets all-age, child, and adult summary order
 
-# List the four monthly backlog and recorded-demand measures.
+# List the ten monthly open-referral and recorded-demand measures.
 backlog_variables <- c(  # Sets the monthly descriptive output order
-  "prolonged_percentage", "late_percentage_s2",  # Lists prolonged backlog and midpoint late contact
-  "no_contact_percentage_s2", "open_referrals_per_100k"  # Lists midpoint no contact and population-standardised open referrals
+  "prolonged_percentage", "child_prolonged_percentage", "adult_prolonged_percentage",  # Lists prolonged-referral shares for all ages, children, and adults
+  "late_percentage_s2", "child_late_published_percentage", "adult_late_published_percentage",  # Lists all-age and age-stratified late-contact outcomes
+  "no_contact_percentage_s2", "child_no_contact_published_percentage", "adult_no_contact_published_percentage",  # Lists all-age and age-stratified no-contact outcomes
+  "open_referrals_per_100k"  # Lists population-standardised open referrals
 )  # Finishes listing monthly measures
 
 # Summarise each waiting-time outcome across all area-quarters.
@@ -186,6 +194,13 @@ descriptive_outcomes <- bind_rows(  # Stacks waiting-time and backlog results
   waiting_overall, waiting_by_quarter, waiting_by_quintile,  # Supplies all quarterly waiting-time summaries
   backlog_overall, backlog_by_month, backlog_by_quintile  # Supplies all monthly backlog summaries
 )  # Finishes combining outcome descriptions
+
+# Require every planned outcome across overall, period, and deprivation summaries.
+assert_true(  # Checks the complete descriptive result structure
+  nrow(descriptive_outcomes) == 210L &&  # Requires 30 quarterly waiting-time and 180 monthly open-referral summaries
+    n_distinct(descriptive_outcomes$variable) == 13L,  # Requires three waiting-time and ten monthly measures
+  "Descriptive outcome output is incomplete."  # Explains a missing outcome or stratum
+)  # Finishes checking descriptive outcomes
 
 # Save the tidy descriptive outcome results.
 write_csv(  # Writes all outcome-level summary statistics
@@ -273,18 +288,26 @@ count_contributions <- function(data, variable, outcome_name, expected_periods, 
 }  # Finishes defining the contribution-count function
 
 # Count area contributions for outcomes affected by missingness or suppression.
-outcome_contributions <- bind_rows(  # Stacks six outcome-specific availability tables
+outcome_contributions <- bind_rows(  # Stacks 12 outcome-specific availability tables
   count_contributions(analysis_data, "asd25", "ASD25", 4L, "Quarter"),  # Counts all-age quarterly contributions
   count_contributions(analysis_data, "asd25_child", "ASD25 child", 4L, "Quarter"),  # Counts child quarterly contributions
   count_contributions(analysis_data, "asd25_adult", "ASD25 adult", 4L, "Quarter"),  # Counts adult quarterly contributions
   count_contributions(backlog_data, "late_proportion_complete_case", "Late contact complete case", 12L, "Month"),  # Counts complete-case late-contact months
   count_contributions(backlog_data, "prolonged_proportion", "Prolonged backlog", 12L, "Month"),  # Counts prolonged-backlog months
-  count_contributions(backlog_data, "no_contact_proportion_complete_case", "No contact complete case", 12L, "Month")  # Counts complete-case no-contact months
+  count_contributions(backlog_data, "child_prolonged_proportion_complete_case", "Child prolonged open referral", 12L, "Month"),  # Counts complete-case child prolonged-referral months
+  count_contributions(backlog_data, "adult_prolonged_proportion_complete_case", "Adult prolonged open referral", 12L, "Month"),  # Counts complete-case adult prolonged-referral months
+  count_contributions(backlog_data, "no_contact_proportion_complete_case", "No contact complete case", 12L, "Month"),  # Counts complete-case no-contact months
+  count_contributions(backlog_data, "child_late_published_proportion", "Child late contact", 12L, "Month"),  # Counts published child late-contact months
+  count_contributions(backlog_data, "child_no_contact_published_proportion", "Child no contact", 12L, "Month"),  # Counts published child no-contact months
+  count_contributions(backlog_data, "adult_late_published_proportion", "Adult late contact", 12L, "Month"),  # Counts published adult late-contact months
+  count_contributions(backlog_data, "adult_no_contact_published_proportion", "Adult no contact", 12L, "Month")  # Counts published adult no-contact months
 )  # Finishes combining contribution counts
 
 # Require every outcome contribution table to account for all 106 areas.
 assert_true(  # Checks the area totals after adding zero-count categories
-  all(outcome_contributions %>% group_by(outcome) %>% summarise(total = sum(areas)) %>% pull(total) == 106L),  # Requires 106 areas for each outcome
+  nrow(outcome_contributions) == 132L &&  # Requires 15 quarterly plus 117 monthly contribution-count rows
+    n_distinct(outcome_contributions$outcome) == 12L &&  # Requires all 12 outcomes
+    all(outcome_contributions %>% group_by(outcome) %>% summarise(total = sum(areas)) %>% pull(total) == 106L),  # Requires 106 areas for each outcome
   "Outcome contribution counts do not sum to 106 areas."  # Explains an incomplete availability table
 )  # Finishes checking contribution counts
 
@@ -337,13 +360,52 @@ build_missingness_comparison <- function(data, outcome_name, outcome_variable, d
   )  # Finishes all characteristics for one outcome
 }  # Finishes defining the missingness-comparison function
 
-# Compare complete and incomplete panels for the four prespecified outcomes.
-missingness_comparison <- bind_rows(  # Stacks three quarterly and one monthly comparison
+# Compare complete and incomplete panels for ten reported outcomes.
+missingness_comparison <- bind_rows(  # Stacks three quarterly and seven monthly comparisons
   build_missingness_comparison(analysis_data, "ASD25", "asd25", "ASD16", 4L),  # Compares all-age waiting-time panels
   build_missingness_comparison(analysis_data, "ASD25 child", "asd25_child", "ASD16", 4L),  # Compares child waiting-time panels
   build_missingness_comparison(analysis_data, "ASD25 adult", "asd25_adult", "ASD16", 4L),  # Compares adult waiting-time panels
-  build_missingness_comparison(backlog_data, "Late contact complete case", "late_proportion_complete_case", "ASD16a", 12L)  # Compares complete-case late-contact panels
+  build_missingness_comparison(backlog_data, "Child prolonged open referral", "child_prolonged_proportion_complete_case", "ASD16b", 12L),  # Compares child prolonged-referral panels
+  build_missingness_comparison(backlog_data, "Adult prolonged open referral", "adult_prolonged_proportion_complete_case", "ASD16d", 12L),  # Compares adult prolonged-referral panels
+  build_missingness_comparison(backlog_data, "Late contact complete case", "late_proportion_complete_case", "ASD16a", 12L),  # Compares complete-case all-age late-contact panels
+  build_missingness_comparison(backlog_data, "Child late contact", "child_late_published_proportion", "ASD16c", 12L),  # Compares published child late-contact panels
+  build_missingness_comparison(backlog_data, "Child no contact", "child_no_contact_published_proportion", "ASD16c", 12L),  # Compares published child no-contact panels
+  build_missingness_comparison(backlog_data, "Adult late contact", "adult_late_published_proportion", "ASD16e", 12L),  # Compares published adult late-contact panels
+  build_missingness_comparison(backlog_data, "Adult no contact", "adult_no_contact_published_proportion", "ASD16e", 12L)  # Compares published adult no-contact panels
 )  # Finishes combining missingness comparisons
+
+# Require three characteristics for each of the ten missingness comparisons.
+assert_true(  # Checks comparison count and area reconciliation
+  nrow(missingness_comparison) == 30L &&  # Requires ten outcomes by three characteristics
+    n_distinct(missingness_comparison$outcome) == 10L &&  # Requires all planned outcome comparisons
+    all(missingness_comparison$complete_areas + missingness_comparison$incomplete_areas == 106L),  # Requires all areas in each comparison
+  "Missingness comparisons do not contain ten complete outcome summaries."  # Explains an incomplete missingness output
+)  # Finishes checking missingness comparisons
+
+# Record exact complete-panel counts for all six age-stratified outcomes.
+age_missingness_expected <- tribble(  # Creates one fixed row per secondary age outcome
+  ~outcome, ~expected_complete_areas, ~expected_incomplete_areas,  # Names outcome and panel-count fields
+  "Child prolonged open referral", 101L, 5L,  # Records child prolonged-referral panel completeness
+  "Adult prolonged open referral", 104L, 2L,  # Records adult prolonged-referral panel completeness
+  "Child late contact", 80L, 26L,  # Records child late-contact panel completeness
+  "Child no contact", 90L, 16L,  # Records child no-contact panel completeness
+  "Adult late contact", 85L, 21L,  # Records adult late-contact panel completeness
+  "Adult no contact", 100L, 6L  # Records adult no-contact panel completeness
+)  # Finishes recording age-stratified panel completeness
+
+# Reconcile observed age-specific panel counts with the frozen calendar-2025 data.
+age_missingness_check <- missingness_comparison %>%  # Starts with all ten outcome comparisons
+  filter(outcome %in% age_missingness_expected$outcome) %>%  # Retains all six age-specific outcomes
+  distinct(outcome, complete_areas, incomplete_areas) %>%  # Reduces repeated characteristic rows to one sample row
+  left_join(age_missingness_expected, by = "outcome", relationship = "one-to-one")  # Adds exact expected panel counts
+
+# Stop if age-stratified panel completeness changes unexpectedly.
+assert_true(  # Checks all six age-stratified panels
+  nrow(age_missingness_check) == 6L &&  # Requires all six age-stratified outcomes
+    all(age_missingness_check$complete_areas == age_missingness_check$expected_complete_areas) &&  # Requires exact complete-area counts
+    all(age_missingness_check$incomplete_areas == age_missingness_check$expected_incomplete_areas),  # Requires exact incomplete-area counts
+  "Age-stratified complete-panel counts changed unexpectedly."  # Explains a missingness sample mismatch
+)  # Finishes checking age-stratified panel completeness
 
 # Save missingness comparisons without inferential p values.
 write_csv(  # Writes three characteristic rows per outcome
@@ -359,7 +421,7 @@ england_context_main <- read_csv(  # Imports the calendar-2025 England outcome p
   show_col_types = FALSE,  # Keeps the run log free of column messages
   progress = FALSE  # Hides the interactive import progress bar
 ) %>%  # Passes national metrics to the context selection
-  filter(metric %in% c("ASD16", "ASD16a", "ASD18b", "ASD19b")) %>%  # Retains open-referral and no-contact context measures
+  filter(metric %in% c("ASD16", "ASD16a", "ASD18b", "ASD19b", "ASD19e", "ASD19f", "ASD19g", "ASD19h")) %>%  # Retains all-age pathway context plus four age-stratified percentages
   select(reporting_period_end, metric, england_value) %>%  # Retains month, metric, and national value
   tidyr::pivot_wider(names_from = metric, values_from = england_value)  # Creates one national row per month
 
@@ -401,6 +463,10 @@ national_context_2025 <- england_context_main %>%  # Starts with the main nation
     people_no_recorded_contact_asd18b = ASD18b,  # Records people without a qualifying contact
     no_recorded_contact_percent = 100 * ASD18b / ASD16a,  # Calculates the no-contact percentage from counts
     published_no_recorded_contact_percent_asd19b = ASD19b,  # Retains the published no-contact percentage for reconciliation
+    published_child_late_percent_asd19e = ASD19e,  # Retains the national published child late-contact percentage
+    published_child_no_contact_percent_asd19f = ASD19f,  # Retains the national published child no-contact percentage
+    published_adult_late_percent_asd19g = ASD19g,  # Retains the national published adult late-contact percentage
+    published_adult_no_contact_percent_asd19h = ASD19h,  # Retains the national published adult no-contact percentage
     unknown_people_open_referral_asd16 = unknown_value,  # Records the unknown-area open-referral count
     unknown_caseload_share_percent = 100 * unknown_value / ASD16  # Expresses the unknown-area count as a national share
   ) %>%  # Passes derived national context to chronological ordering
@@ -413,6 +479,20 @@ assert_true(  # Checks monthly coverage and completeness
     !anyNA(national_context_2025),  # Rejects any missing national context field
   "National pathway context is incomplete."  # Explains an incomplete national table
 )  # Finishes checking national context coverage
+
+# Protect the four published December age-stratified percentages used for national context.
+december_age_context <- national_context_2025 %>%  # Starts with the checked 12-month national table
+  filter(reporting_period_end == as.Date("2025-12-31"))  # Retains the December 2025 record
+
+# Stop if a source or reshaping change alters the fixed December published values.
+assert_true(  # Checks the four age-stratified national percentages
+  nrow(december_age_context) == 1L &&  # Requires exactly one December record
+    between(december_age_context$published_child_late_percent_asd19e, 13.8, 14.0) &&  # Protects published child late contact before display rounding
+    between(december_age_context$published_child_no_contact_percent_asd19f, 83.0, 83.2) &&  # Protects published child no contact before display rounding
+    between(december_age_context$published_adult_late_percent_asd19g, 9.5, 9.7) &&  # Protects published adult late contact before display rounding
+    between(december_age_context$published_adult_no_contact_percent_asd19h, 86.7, 86.9),  # Protects published adult no contact before display rounding
+  "December 2025 national ASD19e-h percentages changed unexpectedly."  # Explains a national age-outcome mismatch
+)  # Finishes checking December age-stratified context
 
 # Require national component counts to remain within their denominators.
 assert_true(  # Checks three published count relationships

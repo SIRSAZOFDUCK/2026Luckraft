@@ -352,11 +352,18 @@ ggsave(  # Exports a reproducible PNG
   correlation_plot, width = 7, height = 6, dpi = 180  # Supplies the plot and fixed export dimensions
 )  # Finishes saving the correlation plot
 
-# Select the three central backlog outcomes for fitted-value diagnostics.
-central_backlog <- backlog_specifications %>%  # Starts with all nine fixed backlog definitions
-  filter(specification_id %in% c("prolonged", "late_s2", "no_contact_s2"))  # Retains prolonged backlog and midpoint contact scenarios
+# Select the nine central open-referral outcomes for fitted-value diagnostics.
+central_backlog <- backlog_specifications %>%  # Starts with all 15 fixed central open-referral definitions
+  filter(  # Retains three all-age and six age-stratified outcomes
+    specification_id %in% c(  # Lists the nine central specification identifiers
+      "prolonged", "late_s2", "no_contact_s2",  # Includes all-age central outcomes
+      "child_prolonged", "adult_prolonged",  # Includes child and adult prolonged-referral outcomes
+      "child_late_published", "child_no_contact_published",  # Includes child secondary outcomes
+      "adult_late_published", "adult_no_contact_published"  # Includes adult secondary outcomes
+    )  # Finishes listing central diagnostic outcomes
+  )  # Finishes selecting central diagnostic outcomes
 
-# Refit the three central equal-area models for observation-level diagnostics.
+# Refit the nine central equal-area models for observation-level diagnostics.
 central_backlog_fits <- pmap(  # Creates one fitted record per central outcome
   central_backlog,  # Supplies the fixed central outcome definitions
   function(specification_id, outcome, proportion_variable, numerator_variable, denominator_variable, suppression_handling) {  # Fits one central outcome
@@ -368,9 +375,9 @@ central_backlog_fits <- pmap(  # Creates one fitted record per central outcome
   }  # Finishes processing one central backlog definition
 )  # Finishes fitting central backlog diagnostics
 
-# Extract observation-level fitted values and residuals from central backlog models.
-backlog_diagnostics <- map_dfr(  # Stacks fitted-record diagnostics for all three outcomes
-  central_backlog_fits,  # Supplies the three fitted central model records
+# Extract observation-level fitted values and residuals from central open-referral models.
+backlog_diagnostics <- map_dfr(  # Stacks fitted-record diagnostics for all nine outcomes
+  central_backlog_fits,  # Supplies the nine fitted central model records
   function(fit_record) {  # Extracts diagnostics from one model
     model <- fit_record$model  # Stores the fitted quasibinomial model
     fit_record$model_data %>%  # Starts with the exact fitted monthly sample
@@ -408,12 +415,18 @@ backlog_fitted_plot <- ggplot(  # Starts the observed-versus-fitted display
 ) +  # Passes the base plot to reference, point, and facet layers
   geom_abline(slope = 1, intercept = 0, colour = "grey60", linewidth = 0.5) +  # Marks exact observed-fitted agreement
   geom_point(alpha = 0.45, colour = npg_colours[4], size = 1.3) +  # Draws one semi-transparent point per fitted record
-  facet_wrap(  # Separates the three central outcomes
+  facet_wrap(  # Separates the nine central outcomes
     ~ model_id, scales = "free",  # Gives each outcome a panel with its own axes
     labeller = as_labeller(c(  # Replaces model identifiers with outcome labels
       late_s2_unadjusted_equal_area_diagnostic = "Late first appointment",  # Labels midpoint late contact
       no_contact_s2_unadjusted_equal_area_diagnostic = "No recorded qualifying contact",  # Labels midpoint no contact
-      prolonged_unadjusted_equal_area_diagnostic = "Prolonged open-referral burden"  # Labels prolonged backlog
+      prolonged_unadjusted_equal_area_diagnostic = "Prolonged open-referral burden",  # Labels prolonged backlog
+      child_prolonged_unadjusted_equal_area_diagnostic = "Ages 0-17: referrals open at least 13 weeks",  # Labels the child prolonged-referral outcome
+      adult_prolonged_unadjusted_equal_area_diagnostic = "Ages 18+: referrals open at least 13 weeks",  # Labels the adult prolonged-referral outcome
+      child_late_published_unadjusted_equal_area_diagnostic = "Ages 0-17: late first appointment",  # Labels published child late contact
+      child_no_contact_published_unadjusted_equal_area_diagnostic = "Ages 0-17: no recorded qualifying contact",  # Labels published child no contact
+      adult_late_published_unadjusted_equal_area_diagnostic = "Ages 18+: late first appointment",  # Labels published adult late contact
+      adult_no_contact_published_unadjusted_equal_area_diagnostic = "Ages 18+: no recorded qualifying contact"  # Labels published adult no contact
     ))  # Finishes the facet-label map
   ) +  # Passes faceted points to labels and styling
   labs(  # Labels the fitted-value diagnostic
@@ -426,7 +439,7 @@ backlog_fitted_plot <- ggplot(  # Starts the observed-versus-fitted display
 # Save the backlog observed-versus-fitted figure.
 ggsave(  # Exports a reproducible PNG
   file.path(diagnostic_dir, "backlog_observed_vs_fitted.png"),  # Sets the diagnostic filename
-  backlog_fitted_plot, width = 9, height = 4.5, dpi = 180  # Supplies the plot and fixed export dimensions
+  backlog_fitted_plot, width = 9, height = 8, dpi = 180  # Supplies the plot and a readable nine-panel layout
 )  # Finishes saving the backlog fitted plot
 
 # List all six expected diagnostic figure files.

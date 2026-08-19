@@ -32,16 +32,17 @@ analysis_files <- c(  # Lists the analysis scripts in their required order
   "R/04_descriptive_analysis.R",  # Calculates the descriptive and missingness results
   "R/05_waiting_time_models.R",  # Fits the primary waiting-time models
   "R/06_backlog_models.R",  # Fits the secondary backlog models
+  "R/06_age_slope_comparisons.R",  # Tests whether child and adult deprivation slopes differ
   "R/07_sensitivity_analyses.R",  # Runs the prespecified sensitivity analyses
   "R/08_model_diagnostics.R",  # Assesses the model assumptions and influential areas
   "R/09_tables_and_figures.R"  # Creates the manuscript tables and figures
-)  # Finishes listing the ten analysis stages
+)  # Finishes listing the eleven analysis stages
 
 # Run every analysis stage in the listed order.
 for (analysis_file in analysis_files) {  # Runs each stage after the preceding stage finishes
   message("Running ", analysis_file)  # Reports the active analysis stage
   source(analysis_file)  # Runs the stage and retains its objects for later stages
-}  # Finishes running the ten analysis stages
+}  # Finishes running the eleven analysis stages
 
 # Report successful completion of the whole analysis.
 message("Analysis complete")  # Confirms that every analysis stage finished without an error

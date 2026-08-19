@@ -33,8 +33,10 @@ config <- list(  # Collects the settings used by later analysis stages
     "2025-09-30", "2025-12-31"  # Records the September and December quarter ends
   )),  # Finishes recording the 2025 quarter ends
   required_metrics = c(  # Lists the NHS metrics retained during data preparation
-    "ASD16", "ASD16a", "ASD18", "ASD18a", "ASD18b",  # Records the ASD16-to-ASD18b metric codes
-    "ASD19", "ASD19a", "ASD19b", "ASD25", "ASD25a", "ASD25b",  # Records the ASD19-to-ASD25b metric codes
+    "ASD16", "ASD16a", "ASD16b", "ASD16c", "ASD16d", "ASD16e",  # Records all-age, child, and adult open-referral counts
+    "ASD18", "ASD18a", "ASD18b", "ASD18e", "ASD18f", "ASD18g", "ASD18h",  # Records all-age and age-stratified contact counts
+    "ASD19", "ASD19a", "ASD19b", "ASD19e", "ASD19f", "ASD19g", "ASD19h",  # Records published contact percentages used as checks or secondary outcomes
+    "ASD25", "ASD25a", "ASD25b",  # Records all-age and age-stratified waiting-time medians
     "ASD26", "ASD26a", "ASD26b"  # Records the ASD26 metric codes
   ),  # Finishes listing the required NHS metrics
   suppression_values = c(lower = 0, midpoint = 2, upper = 4),  # Fixes the suppressed-count sensitivity assignments
@@ -183,12 +185,24 @@ metric_codebook <- tribble(  # Creates the plain-English metric reference saved 
   "ASD17", "count", "National people with more than one open referral; contextual multiple-referral indicator",  # Describes the national multiple-referral count
   "ASD16", "count", "All open suspected-autism referrals; backlog denominator and demand context",  # Describes the all-open-referral count
   "ASD16a", "count", "Open referrals lasting at least 13 weeks; backlog numerator and denominator",  # Describes the prolonged-open-referral count
+  "ASD16b", "count", "All open child suspected-autism referrals; rounded denominator for the secondary child prolonged-referral outcome",  # Describes the child all-open-referral denominator
+  "ASD16c", "count", "Child open referrals lasting at least 13 weeks; rounded numerator for the secondary child prolonged-referral outcome and denominator for child contact outcomes",  # Describes the child prolonged-open-referral count
+  "ASD16d", "count", "All open adult suspected-autism referrals; rounded denominator for the secondary adult prolonged-referral outcome",  # Describes the adult all-open-referral denominator
+  "ASD16e", "count", "Adult open referrals lasting at least 13 weeks; rounded numerator for the secondary adult prolonged-referral outcome and denominator for adult contact outcomes",  # Describes the adult prolonged-open-referral count
   "ASD18", "count", "Published contact-related count used for quality checks only",  # Describes the contact-related check count
   "ASD18a", "count", "Late first appointment count; backlog numerator",  # Describes the late-first-appointment count
   "ASD18b", "count", "No qualifying contact count; backlog numerator",  # Describes the no-qualifying-contact count
+  "ASD18e", "count", "Child late-first-appointment count; rounded input for secondary sensitivity analyses",  # Describes the child late-contact count
+  "ASD18f", "count", "Child no-qualifying-contact count; rounded input for secondary sensitivity analyses",  # Describes the child no-contact count
+  "ASD18g", "count", "Adult late-first-appointment count; rounded input for secondary sensitivity analyses",  # Describes the adult late-contact count
+  "ASD18h", "count", "Adult no-qualifying-contact count; rounded input for secondary sensitivity analyses",  # Describes the adult no-contact count
   "ASD19", "percentage", "Published percentage used to reconcile ASD18-related components",  # Describes the overall published percentage check
   "ASD19a", "percentage", "Published percentage used to reconcile ASD18a/ASD16a",  # Describes the late-contact percentage check
   "ASD19b", "percentage", "Published percentage used to reconcile ASD18b/ASD16a",  # Describes the no-contact percentage check
+  "ASD19e", "percentage", "Published child late-first-appointment percentage; secondary age-stratified outcome",  # Describes the child late-contact secondary outcome
+  "ASD19f", "percentage", "Published child no-qualifying-contact percentage; secondary age-stratified outcome",  # Describes the child no-contact secondary outcome
+  "ASD19g", "percentage", "Published adult late-first-appointment percentage; secondary age-stratified outcome",  # Describes the adult late-contact secondary outcome
+  "ASD19h", "percentage", "Published adult no-qualifying-contact percentage; secondary age-stratified outcome",  # Describes the adult no-contact secondary outcome
   "ASD25", "days", "Primary quarterly median referral-to-first-contact waiting time",  # Describes the all-age waiting-time outcome
   "ASD25a", "days", "Child quarterly median referral-to-first-contact waiting time",  # Describes the child waiting-time outcome
   "ASD25b", "days", "Adult quarterly median referral-to-first-contact waiting time",  # Describes the adult waiting-time outcome

@@ -5,7 +5,7 @@ if (!exists("config", inherits = TRUE)) source("R/00_analysis_settings.R")  # Ma
 source("R/waiting_time_model_functions.R")  # Provides warning-aware fitting and robust coefficient inference
 
 # Load the fixed backlog specifications and shared backlog fitting procedure.
-source("R/backlog_model_functions.R")  # Provides the nine backlog definitions and marginal-effect models
+source("R/backlog_model_functions.R")  # Provides central and age-stratified sensitivity definitions plus marginal-effect models
 
 # Read the verified quarterly waiting-time dataset.
 analysis_data <- read_csv(  # Imports one row per sub-ICB and quarter
@@ -410,8 +410,8 @@ run_backlog_set <- function(specifications, data, sensitivity, exposure_variable
   )  # Finishes the common backlog sensitivity set
 }  # Finishes defining repeated backlog sensitivity fitting
 
-# Select the three central backlog outcomes.
-central_backlog <- backlog_specifications %>%  # Starts with all nine fixed outcome definitions
+# Select the three central all-age backlog outcomes.
+central_backlog <- backlog_specifications %>%  # Starts with all 15 fixed central outcome definitions
   filter(specification_id %in% c("prolonged", "late_s2", "no_contact_s2"))  # Retains prolonged backlog and midpoint contact scenarios
 
 # Fit income-domain versions of the three central backlog outcomes.
@@ -421,8 +421,8 @@ backlog_income <- run_backlog_set(  # Replaces overall IMD with income deprivati
   suffix = "income"  # Adds a unique model identifier suffix
 )  # Finishes income-domain backlog sensitivities
 
-# Select the two incomplete complete-case backlog outcomes.
-complete_case_backlog <- backlog_specifications %>%  # Starts with all nine fixed outcome definitions
+# Select the two incomplete all-age complete-case backlog outcomes.
+complete_case_backlog <- backlog_specifications %>%  # Starts with all 15 fixed central outcome definitions
   filter(specification_id %in% c("late_complete_case", "no_contact_complete_case"))  # Retains late-contact and no-contact complete cases
 
 # Fit complete-case backlog models in outcome-specific balanced panels.
@@ -449,6 +449,152 @@ assert_true(  # Checks the outcome-specific monthly panel restrictions
   all(backlog_balanced$observations == 12L * backlog_balanced$areas),  # Requires all 12 months for every retained area
   "A balanced backlog fit did not retain 12 months per area."  # Explains an invalid balanced backlog panel
 )  # Finishes checking balanced backlog models
+
+# Fit all 22 age-stratified rounded-count alternatives with the common unadjusted equal-area estimator.
+age_backlog_count_scenarios <- run_backlog_set(  # Compares disclosure assignments and count-derived complete cases for six outcomes
+  age_backlog_sensitivity_specifications,  # Supplies the fixed rounded-count sensitivity definitions
+  backlog_data,  # Supplies all verified monthly analytical records
+  "Age-stratified rounded-count sensitivity",  # Labels the common sensitivity family
+  suffix = "age_count_sensitivity"  # Adds a stable identifier suffix
+)  # Finishes fitting age-stratified rounded-count sensitivities
+
+# Record the fixed sample expected for every rounded-count age sensitivity.
+age_count_expected <- tribble(  # Creates authoritative outcome-specific record and area counts
+  ~specification_id, ~expected_observations, ~expected_areas,  # Names the sensitivity and expected sample fields
+  "child_prolonged_s0", 1265L, 106L,  # Records the zero-assignment child prolonged-referral sample
+  "child_prolonged_s2", 1265L, 106L,  # Records the midpoint child prolonged-referral sample
+  "child_prolonged_s4", 1265L, 106L,  # Records the upper child prolonged-referral sample
+  "child_late_s0", 1261L, 106L,  # Records the zero-assignment child late-contact sample
+  "child_late_s2", 1261L, 106L,  # Records the midpoint child late-contact sample
+  "child_late_s4", 1261L, 106L,  # Records the upper child late-contact sample
+  "child_late_count_complete_case", 1040L, 97L,  # Records the rounded-count complete-case child late-contact sample
+  "child_no_contact_s0", 1261L, 106L,  # Records the zero-assignment child no-contact sample
+  "child_no_contact_s2", 1261L, 106L,  # Records the midpoint child no-contact sample
+  "child_no_contact_s4", 1261L, 106L,  # Records the upper child no-contact sample
+  "child_no_contact_count_complete_case", 1195L, 106L,  # Records the rounded-count complete-case child no-contact sample
+  "adult_prolonged_s0", 1269L, 106L,  # Records the zero-assignment adult prolonged-referral sample
+  "adult_prolonged_s2", 1269L, 106L,  # Records the midpoint adult prolonged-referral sample
+  "adult_prolonged_s4", 1269L, 106L,  # Records the upper adult prolonged-referral sample
+  "adult_late_s0", 1268L, 106L,  # Records the zero-assignment adult late-contact sample
+  "adult_late_s2", 1268L, 106L,  # Records the midpoint adult late-contact sample
+  "adult_late_s4", 1268L, 106L,  # Records the upper adult late-contact sample
+  "adult_late_count_complete_case", 1151L, 105L,  # Records the rounded-count complete-case adult late-contact sample
+  "adult_no_contact_s0", 1268L, 106L,  # Records the zero-assignment adult no-contact sample
+  "adult_no_contact_s2", 1268L, 106L,  # Records the midpoint adult no-contact sample
+  "adult_no_contact_s4", 1268L, 106L,  # Records the upper adult no-contact sample
+  "adult_no_contact_count_complete_case", 1254L, 105L  # Records the rounded-count complete-case adult no-contact sample
+)  # Finishes recording age-stratified rounded-count samples
+
+# Attach expected samples to the 22 fitted rounded-count sensitivities.
+age_count_check <- age_count_expected %>%  # Starts with one expected row per sensitivity definition
+  left_join(  # Adds observed fitted sample metadata
+    age_backlog_count_scenarios %>% select(specification_id, observations, areas),  # Supplies observed record and area counts
+    by = "specification_id",  # Joins on the stable sensitivity identifier
+    relationship = "one-to-one"  # Rejects missing or duplicated sensitivity fits
+  )  # Finishes attaching observed sample metadata
+
+# Require the exact rounded-count sensitivity set and adequate independent area clusters.
+assert_true(  # Checks identifiers, samples, and the minimum-age-area gate
+  nrow(age_backlog_count_scenarios) == 22L &&  # Requires all disclosure-compatible variants for six outcomes
+    n_distinct(age_backlog_count_scenarios$specification_id) == 22L &&  # Requires each definition exactly once
+    all(age_count_check$observations == age_count_check$expected_observations) &&  # Requires exact record counts
+    all(age_count_check$areas == age_count_check$expected_areas) &&  # Requires exact contributing-area counts
+    all(age_backlog_count_scenarios$areas >= config$minimum_age_areas),  # Requires at least 70 areas per model
+  "Age-stratified rounded-count sensitivity samples did not reconcile."  # Explains an invalid count-sensitivity sample
+)  # Finishes checking rounded-count sensitivities
+
+# Select the four central published percentages for complete-panel sensitivities.
+age_published_specs <- backlog_specifications %>%  # Starts with all 15 central open-referral definitions
+  filter(  # Retains the four secondary age-stratified outcomes
+    specification_id %in% c(  # Lists the central published-percentage identifiers
+      "child_late_published", "child_no_contact_published",  # Includes both child outcomes
+      "adult_late_published", "adult_no_contact_published"  # Includes both adult outcomes
+    )  # Finishes listing central published-percentage identifiers
+  )  # Finishes selecting age-stratified central outcomes
+
+# Map each published age outcome to its outcome-specific complete 12-month panel flag.
+age_balance_flags <- c(  # Creates a stable lookup used during balanced fitting
+  child_late_published = "balanced_child_late_complete_case",  # Maps child late contact to its balance flag
+  child_no_contact_published = "balanced_child_no_contact_complete_case",  # Maps child no contact to its balance flag
+  adult_late_published = "balanced_adult_late_complete_case",  # Maps adult late contact to its balance flag
+  adult_no_contact_published = "balanced_adult_no_contact_complete_case"  # Maps adult no contact to its balance flag
+)  # Finishes defining published-outcome balance flags
+
+# Fit one complete 12-month published-percentage panel for each age-stratified outcome.
+age_backlog_balanced <- pmap_dfr(  # Fits and combines four outcome-specific balanced models
+  age_published_specs,  # Supplies central published-percentage definitions
+  function(specification_id, outcome, proportion_variable, numerator_variable, denominator_variable, suppression_handling) {  # Fits one age-stratified balanced model
+    balance_flag <- unname(age_balance_flags[[specification_id]])  # Retrieves the matching complete-panel flag
+    balanced_data <- backlog_data %>% filter(.data[[balance_flag]])  # Retains areas observed in all 12 months for this outcome
+    fitted_record <- fit_backlog_model(  # Fits the unadjusted equal-area published-percentage model
+      balanced_data, specification_id, outcome, proportion_variable,  # Supplies restricted data, identifier, label, and outcome
+      numerator_variable, denominator_variable, suppression_handling,  # Supplies components used only for sample validation
+      adjusted = FALSE, weighting = "equal_area", model_suffix = "balanced"  # Fixes the central estimator and balanced suffix
+    )  # Finishes fitting one age-stratified balanced model
+    fitted_record$result %>%  # Starts with the interpretable marginal-effect row
+      mutate(sensitivity = "Balanced 12-month published-percentage panel", .before = 1)  # Adds the balanced-panel sensitivity label
+  }  # Finishes processing one age-stratified outcome
+)  # Finishes fitting all four published-percentage balanced panels
+
+# Record exact complete-panel samples in the stable published-outcome order.
+age_balance_expected <- tribble(  # Creates one expected row per published age outcome
+  ~specification_id, ~expected_observations, ~expected_areas,  # Names the outcome and expected sample fields
+  "child_late_published", 960L, 80L,  # Records the child late-contact complete panel
+  "child_no_contact_published", 1080L, 90L,  # Records the child no-contact complete panel
+  "adult_late_published", 1020L, 85L,  # Records the adult late-contact complete panel
+  "adult_no_contact_published", 1200L, 100L  # Records the adult no-contact complete panel
+)  # Finishes recording complete-panel samples
+
+# Attach expected complete-panel samples to the fitted balanced models.
+age_balance_check <- age_balance_expected %>%  # Starts with the fixed four-row sample authority
+  left_join(  # Adds fitted record and area counts
+    age_backlog_balanced %>% select(specification_id, observations, areas),  # Supplies balanced-model sample metadata
+    by = "specification_id",  # Joins on the stable published outcome identifier
+    relationship = "one-to-one"  # Rejects missing or duplicated balanced models
+  )  # Finishes attaching balanced sample metadata
+
+# Require exact complete panels and adequate independent area clusters.
+assert_true(  # Checks all four published-percentage balanced sensitivities
+  nrow(age_backlog_balanced) == 4L &&  # Requires one balanced model per published age outcome
+    all(age_balance_check$observations == age_balance_check$expected_observations) &&  # Requires exact record counts
+    all(age_balance_check$areas == age_balance_check$expected_areas) &&  # Requires exact complete-panel area counts
+    all(age_backlog_balanced$observations == 12L * age_backlog_balanced$areas) &&  # Requires all 12 months per retained area
+    all(age_backlog_balanced$areas >= config$minimum_age_areas),  # Requires at least 70 areas per model
+  "An age-stratified balanced fit retained an unexpected or inadequate sample."  # Explains an invalid balanced age sample
+)  # Finishes checking age-stratified balanced panels
+
+# Select the two count-derived age-specific prolonged-referral outcomes.
+age_prolonged_specs <- backlog_specifications %>%  # Starts with all central open-referral definitions
+  filter(specification_id %in% c("child_prolonged", "adult_prolonged"))  # Retains the child and adult prolonged-referral ratios
+
+# Map each prolonged-referral outcome to its complete 12-month panel flag.
+age_prolonged_balance_flags <- c(  # Creates a stable lookup used during balanced fitting
+  child_prolonged = "balanced_child_prolonged_complete_case",  # Maps the child outcome to its balance flag
+  adult_prolonged = "balanced_adult_prolonged_complete_case"  # Maps the adult outcome to its balance flag
+)  # Finishes defining prolonged-referral balance flags
+
+# Fit one complete 12-month panel for each age-specific prolonged-referral outcome.
+age_prolonged_balanced <- pmap_dfr(  # Fits and combines two outcome-specific balanced models
+  age_prolonged_specs,  # Supplies the two count-derived prolonged-referral definitions
+  function(specification_id, outcome, proportion_variable, numerator_variable, denominator_variable, suppression_handling) {  # Fits one balanced age-specific outcome
+    balance_flag <- unname(age_prolonged_balance_flags[[specification_id]])  # Retrieves the matching complete-panel flag
+    balanced_data <- backlog_data %>% filter(.data[[balance_flag]])  # Retains areas observed in all 12 months
+    fitted_record <- fit_backlog_model(  # Fits the unadjusted equal-area complete-case model
+      balanced_data, specification_id, outcome, proportion_variable,  # Supplies restricted data, identifier, label, and outcome
+      numerator_variable, denominator_variable, suppression_handling,  # Supplies the rounded component counts and handling
+      adjusted = FALSE, weighting = "equal_area", model_suffix = "balanced"  # Fixes the central estimator and balanced suffix
+    )  # Finishes fitting one balanced prolonged-referral model
+    fitted_record$result %>%  # Starts with the interpretable marginal-effect row
+      mutate(sensitivity = "Balanced 12-month rounded-count complete-case panel", .before = 1)  # Adds the balanced-panel label
+  }  # Finishes processing one age-specific prolonged-referral outcome
+)  # Finishes fitting both prolonged-referral balanced panels
+
+# Require the exact complete panels for the two count-derived age outcomes.
+assert_true(  # Checks child and adult balanced samples in their fixed specification order
+  identical(age_prolonged_balanced$observations, c(1212L, 1248L)) &&  # Requires 101 child and 104 adult areas across 12 months
+    identical(age_prolonged_balanced$areas, c(101L, 104L)),  # Requires the fixed complete-panel area counts
+  "An age-specific prolonged-referral balanced fit used the wrong panel."  # Explains an invalid balanced age-specific sample
+)  # Finishes checking prolonged-referral balanced panels
 
 # Restrict central outcomes to April-December observations.
 backlog_later_release <- run_backlog_set(  # Removes January-March from the earlier annual release
@@ -477,25 +623,33 @@ backlog_december <- run_backlog_set(  # Removes repeated periods and the period 
   time_basis = "December 2025 cross-section", suffix = "december"  # Records the cross-sectional basis and suffix
 )  # Finishes December-only backlog sensitivities
 
-# Read unadjusted suppression and weighting comparisons from the main models.
-stage6_backlog <- read_csv(  # Imports the verified 36-model result table
+# Read unadjusted suppression, weighting, and published-percentage references from the main models.
+stage6_backlog <- read_csv(  # Imports the verified 48-model result table
   file.path(config$output_dir, "backlog_model_results.csv"),  # Uses the stage 06 manuscript-output file
   show_col_types = FALSE,  # Keeps the run log free of column messages
   progress = FALSE  # Hides the interactive import progress bar
 ) %>%  # Passes main backlog results to the sensitivity subset
-  filter(specification == "Unadjusted") %>%  # Retains nine outcomes under both weighting choices
-  mutate(sensitivity = "Suppression and weighting comparison", .before = 1)  # Labels the main-model comparison
+  filter(specification == "Unadjusted") %>%  # Retains 18 all-age weighting rows and six age-stratified references
+  mutate(  # Labels the reference family for each central outcome
+    sensitivity = if_else(  # Distinguishes published age outcomes from all-age estimand comparisons
+      specification_id %in% age_published_specs$specification_id,  # Identifies published age-stratified outcomes
+      "Published-percentage available-record reference",  # Labels the central published-percentage reference
+      "Suppression and estimand comparison"  # Labels all-age suppression and weighting/estimand comparisons
+    ),  # Finishes assigning sensitivity labels
+    .before = 1  # Places the label first in the output table
+  )  # Finishes labelling Stage 6 reference rows
 
-# Combine all 32 backlog sensitivity results.
+# Combine all 66 open-referral sensitivity results.
 backlog_sensitivity_results <- bind_rows(  # Stacks main comparisons and newly fitted restrictions
-  stage6_backlog, backlog_income, backlog_balanced,  # Supplies suppression, weighting, exposure, and balance comparisons
+  stage6_backlog, backlog_income, backlog_balanced,  # Supplies all-age suppression, weighting, exposure, and balance comparisons
+  age_backlog_count_scenarios, age_backlog_balanced, age_prolonged_balanced,  # Supplies age-stratified disclosure and complete-panel sensitivities
   backlog_later_release, backlog_quarter_ends, backlog_december  # Supplies the three timing comparisons
 )  # Finishes combining backlog sensitivities
 
 # Require every planned backlog sensitivity once with finite converged effects.
 assert_true(  # Checks result count, identifiers, convergence, and numerical validity
-  nrow(backlog_sensitivity_results) == 32L &&  # Requires all 32 planned sensitivity rows
-    n_distinct(backlog_sensitivity_results$model_id) == 32L &&  # Requires each model identifier once
+  nrow(backlog_sensitivity_results) == 66L &&  # Requires all 66 planned sensitivity rows
+    n_distinct(backlog_sensitivity_results$model_id) == 66L &&  # Requires each model identifier once
     all(is.finite(backlog_sensitivity_results$average_difference_pp)) &&  # Requires finite marginal differences
     all(is.finite(backlog_sensitivity_results$conf_low_pp)) &&  # Requires finite lower confidence limits
     all(is.finite(backlog_sensitivity_results$conf_high_pp)) &&  # Requires finite upper confidence limits

@@ -1,5 +1,5 @@
-# Define the nine fixed backlog outcome and disclosure-handling specifications.
-backlog_specifications <- tribble(  # Creates the single specification table shared by models, sensitivities, and diagnostics
+# Define the 15 fixed all-age and age-stratified open-referral specifications.
+backlog_specifications <- tribble(  # Creates the central specification table shared by models, sensitivities, and diagnostics
   ~specification_id, ~outcome, ~proportion_variable, ~numerator_variable,  # Names the model identifier, label, outcome, and numerator fields
   ~denominator_variable, ~suppression_handling,  # Names the denominator and disclosure-handling fields
   "prolonged", "Prolonged open-referral burden", "prolonged_proportion",  # Defines the observed prolonged-backlog outcome
@@ -19,8 +19,70 @@ backlog_specifications <- tribble(  # Creates the single specification table sha
   "no_contact_s4", "No recorded qualifying contact", "no_contact_proportion_s4",  # Defines the upper no-contact scenario
   "no_contact_numerator_s4", "no_contact_denominator", "Suppressed numerator set to 4",  # Supplies its numerator, denominator, and handling
   "no_contact_complete_case", "No recorded qualifying contact", "no_contact_proportion_complete_case",  # Defines complete-case no contact
-  "no_contact_numerator_complete_case", "no_contact_denominator", "Outcome-specific complete case"  # Supplies its numerator, denominator, and handling
-)  # Finishes defining the nine backlog specifications
+  "no_contact_numerator_complete_case", "no_contact_denominator", "Outcome-specific complete case",  # Supplies its numerator, denominator, and handling
+  "child_prolonged", "Ages 0-17: open referrals lasting at least 13 weeks", "child_prolonged_proportion_complete_case",  # Defines the central complete-case child prolonged-referral outcome
+  "child_prolonged_numerator_complete_case", "child_prolonged_denominator", "Rounded component counts; complete case",  # Supplies its rounded components and handling
+  "child_late_published", "Ages 0-17: late first appointment", "child_late_published_proportion",  # Defines the central published child late-contact outcome
+  "child_late_numerator_complete_case", "child_late_denominator", "Published ASD19e percentage; complete case",  # Supplies matching rounded components only to define availability
+  "child_no_contact_published", "Ages 0-17: no recorded qualifying contact", "child_no_contact_published_proportion",  # Defines the central published child no-contact outcome
+  "child_no_contact_numerator_complete_case", "child_no_contact_denominator", "Published ASD19f percentage; complete case",  # Supplies matching rounded components only to define availability
+  "adult_prolonged", "Ages 18+: open referrals lasting at least 13 weeks", "adult_prolonged_proportion_complete_case",  # Defines the central complete-case adult prolonged-referral outcome
+  "adult_prolonged_numerator_complete_case", "adult_prolonged_denominator", "Rounded component counts; complete case",  # Supplies its rounded components and handling
+  "adult_late_published", "Ages 18+: late first appointment", "adult_late_published_proportion",  # Defines the central published adult late-contact outcome
+  "adult_late_numerator_complete_case", "adult_late_denominator", "Published ASD19g percentage; complete case",  # Supplies matching rounded components only to define availability
+  "adult_no_contact_published", "Ages 18+: no recorded qualifying contact", "adult_no_contact_published_proportion",  # Defines the central published adult no-contact outcome
+  "adult_no_contact_numerator_complete_case", "adult_no_contact_denominator", "Published ASD19h percentage; complete case"  # Supplies matching rounded components only to define availability
+)  # Finishes defining the 15 central open-referral specifications
+
+# Define 22 rounded-count alternatives used only as age-stratified sensitivities.
+age_backlog_sensitivity_specifications <- tribble(  # Creates disclosure variants for six secondary outcomes
+  ~specification_id, ~outcome, ~proportion_variable, ~numerator_variable,  # Names the model identifier, label, outcome, and numerator fields
+  ~denominator_variable, ~suppression_handling,  # Names the denominator and disclosure-handling fields
+  "child_prolonged_s0", "Ages 0-17: open referrals lasting at least 13 weeks", "child_prolonged_proportion_s0",  # Defines the lower child prolonged-referral scenario
+  "child_prolonged_numerator_s0", "child_prolonged_denominator", "Suppressed numerator set to 0",  # Supplies its rounded components and handling
+  "child_prolonged_s2", "Ages 0-17: open referrals lasting at least 13 weeks", "child_prolonged_proportion_s2",  # Defines the midpoint child prolonged-referral scenario
+  "child_prolonged_numerator_s2", "child_prolonged_denominator", "Suppressed numerator set to 2",  # Supplies its rounded components and handling
+  "child_prolonged_s4", "Ages 0-17: open referrals lasting at least 13 weeks", "child_prolonged_proportion_s4",  # Defines the upper child prolonged-referral scenario
+  "child_prolonged_numerator_s4", "child_prolonged_denominator", "Suppressed numerator set to 4",  # Supplies its rounded components and handling
+  "child_late_s0", "Ages 0-17: late first appointment", "child_late_proportion_s0",  # Defines the lower child late-contact scenario
+  "child_late_numerator_s0", "child_late_denominator", "Suppressed numerator set to 0",  # Supplies its rounded components and handling
+  "child_late_s2", "Ages 0-17: late first appointment", "child_late_proportion_s2",  # Defines the midpoint child late-contact scenario
+  "child_late_numerator_s2", "child_late_denominator", "Suppressed numerator set to 2",  # Supplies its rounded components and handling
+  "child_late_s4", "Ages 0-17: late first appointment", "child_late_proportion_s4",  # Defines the upper child late-contact scenario
+  "child_late_numerator_s4", "child_late_denominator", "Suppressed numerator set to 4",  # Supplies its rounded components and handling
+  "child_late_count_complete_case", "Ages 0-17: late first appointment", "child_late_proportion_complete_case",  # Defines complete-case child late contact from rounded counts
+  "child_late_numerator_complete_case", "child_late_denominator", "Rounded component counts; complete case",  # Supplies its rounded components and handling
+  "child_no_contact_s0", "Ages 0-17: no recorded qualifying contact", "child_no_contact_proportion_s0",  # Defines the lower child no-contact scenario
+  "child_no_contact_numerator_s0", "child_no_contact_denominator", "Suppressed numerator set to 0",  # Supplies its rounded components and handling
+  "child_no_contact_s2", "Ages 0-17: no recorded qualifying contact", "child_no_contact_proportion_s2",  # Defines the midpoint child no-contact scenario
+  "child_no_contact_numerator_s2", "child_no_contact_denominator", "Suppressed numerator set to 2",  # Supplies its rounded components and handling
+  "child_no_contact_s4", "Ages 0-17: no recorded qualifying contact", "child_no_contact_proportion_s4",  # Defines the upper child no-contact scenario
+  "child_no_contact_numerator_s4", "child_no_contact_denominator", "Suppressed numerator set to 4",  # Supplies its rounded components and handling
+  "child_no_contact_count_complete_case", "Ages 0-17: no recorded qualifying contact", "child_no_contact_proportion_complete_case",  # Defines complete-case child no contact from rounded counts
+  "child_no_contact_numerator_complete_case", "child_no_contact_denominator", "Rounded component counts; complete case",  # Supplies its rounded components and handling
+  "adult_prolonged_s0", "Ages 18+: open referrals lasting at least 13 weeks", "adult_prolonged_proportion_s0",  # Defines the lower adult prolonged-referral scenario
+  "adult_prolonged_numerator_s0", "adult_prolonged_denominator", "Suppressed numerator set to 0",  # Supplies its rounded components and handling
+  "adult_prolonged_s2", "Ages 18+: open referrals lasting at least 13 weeks", "adult_prolonged_proportion_s2",  # Defines the midpoint adult prolonged-referral scenario
+  "adult_prolonged_numerator_s2", "adult_prolonged_denominator", "Suppressed numerator set to 2",  # Supplies its rounded components and handling
+  "adult_prolonged_s4", "Ages 18+: open referrals lasting at least 13 weeks", "adult_prolonged_proportion_s4",  # Defines the upper adult prolonged-referral scenario
+  "adult_prolonged_numerator_s4", "adult_prolonged_denominator", "Suppressed numerator set to 4",  # Supplies its rounded components and handling
+  "adult_late_s0", "Ages 18+: late first appointment", "adult_late_proportion_s0",  # Defines the lower adult late-contact scenario
+  "adult_late_numerator_s0", "adult_late_denominator", "Suppressed numerator set to 0",  # Supplies its rounded components and handling
+  "adult_late_s2", "Ages 18+: late first appointment", "adult_late_proportion_s2",  # Defines the midpoint adult late-contact scenario
+  "adult_late_numerator_s2", "adult_late_denominator", "Suppressed numerator set to 2",  # Supplies its rounded components and handling
+  "adult_late_s4", "Ages 18+: late first appointment", "adult_late_proportion_s4",  # Defines the upper adult late-contact scenario
+  "adult_late_numerator_s4", "adult_late_denominator", "Suppressed numerator set to 4",  # Supplies its rounded components and handling
+  "adult_late_count_complete_case", "Ages 18+: late first appointment", "adult_late_proportion_complete_case",  # Defines complete-case adult late contact from rounded counts
+  "adult_late_numerator_complete_case", "adult_late_denominator", "Rounded component counts; complete case",  # Supplies its rounded components and handling
+  "adult_no_contact_s0", "Ages 18+: no recorded qualifying contact", "adult_no_contact_proportion_s0",  # Defines the lower adult no-contact scenario
+  "adult_no_contact_numerator_s0", "adult_no_contact_denominator", "Suppressed numerator set to 0",  # Supplies its rounded components and handling
+  "adult_no_contact_s2", "Ages 18+: no recorded qualifying contact", "adult_no_contact_proportion_s2",  # Defines the midpoint adult no-contact scenario
+  "adult_no_contact_numerator_s2", "adult_no_contact_denominator", "Suppressed numerator set to 2",  # Supplies its rounded components and handling
+  "adult_no_contact_s4", "Ages 18+: no recorded qualifying contact", "adult_no_contact_proportion_s4",  # Defines the upper adult no-contact scenario
+  "adult_no_contact_numerator_s4", "adult_no_contact_denominator", "Suppressed numerator set to 4",  # Supplies its rounded components and handling
+  "adult_no_contact_count_complete_case", "Ages 18+: no recorded qualifying contact", "adult_no_contact_proportion_complete_case",  # Defines complete-case adult no contact from rounded counts
+  "adult_no_contact_numerator_complete_case", "adult_no_contact_denominator", "Rounded component counts; complete case"  # Supplies its rounded components and handling
+)  # Finishes defining the 22 age-stratified sensitivity specifications
 
 # Fit one equal-area or person-count-weighted backlog model.
 fit_backlog_model <- function(data, specification_id, outcome, proportion_variable, numerator_variable, denominator_variable, suppression_handling, adjusted, weighting, exposure_variable = "imd_sd", exposure_label = "Overall IMD per 1 SD", period_variable = "month", include_period = TRUE, time_basis = "Twelve monthly cross-sections", model_suffix = NULL) {  # Defines the shared backlog model procedure

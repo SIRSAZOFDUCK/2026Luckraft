@@ -118,12 +118,72 @@ assert_true(  # Checks disclosure flags for the two modelled contact numerators
   "A monthly ASD18a or ASD18b value is missing without suppression."  # Explains an unclassified missing numerator
 )  # Finishes checking numerator disclosure flags
 
+# Require every age-stratified count and percentage to have an explicit missingness reason.
+age_metric_codes <- c(  # Lists the age-stratified fields required by secondary models and sensitivities
+  "ASD16b", "ASD16c", "ASD16d", "ASD16e", "ASD18e", "ASD18f",  # Includes child and adult open-referral counts plus two contact counts
+  "ASD18g", "ASD18h", "ASD19e", "ASD19f", "ASD19g", "ASD19h"  # Includes the remaining contact counts and four published percentages
+)  # Finishes listing age-stratified fields
+
+# Count unexplained missing or blank values separately for every age-stratified metric.
+age_metric_availability <- map_dfr(  # Applies the same source-availability check to all 12 fields
+  age_metric_codes,  # Supplies the fixed age-stratified metric list
+  function(metric_code) {  # Checks one NHS metric code
+    tibble(  # Returns one availability-summary row
+      metric = metric_code,  # Records the checked metric code
+      missing_without_suppression = sum(  # Counts numeric values missing without disclosure control
+        is.na(area_month[[metric_code]]) &  # Identifies unavailable numeric values
+          !area_month[[paste0("suppressed_", metric_code)]]  # Excludes values explicitly marked as suppressed
+      ),  # Finishes counting unexplained missing values
+      blank_values = sum(area_month[[paste0("blank_", metric_code)]])  # Counts source blanks separately
+    )  # Finishes the metric-specific availability summary
+  }  # Finishes checking one age-stratified metric
+)  # Finishes checking all age-stratified metrics
+
+# Stop when an age-stratified field has a missing value not explained by suppression.
+assert_true(  # Checks missingness provenance before deriving secondary outcomes
+  all(age_metric_availability$missing_without_suppression == 0L) &&  # Requires every numeric missing value to be suppressed
+    all(age_metric_availability$blank_values == 0L),  # Rejects unexplained source blanks
+  "An age-stratified backlog metric is missing without suppression or contains an unexplained blank."  # Explains an invalid source record
+)  # Finishes checking age-stratified missingness provenance
+
+# Pair each published age-stratified percentage with its rounded numerator and denominator.
+age_percentage_pairs <- tribble(  # Defines the four age-stratified component relationships
+  ~percentage, ~numerator, ~denominator,  # Names the published percentage and rounded component fields
+  "ASD19e", "ASD18e", "ASD16c",  # Pairs child late-first-appointment fields
+  "ASD19f", "ASD18f", "ASD16c",  # Pairs child no-contact fields
+  "ASD19g", "ASD18g", "ASD16e",  # Pairs adult late-first-appointment fields
+  "ASD19h", "ASD18h", "ASD16e"  # Pairs adult no-contact fields
+)  # Finishes defining age-stratified component relationships
+
+# Check that each published percentage is available exactly when both rounded components are visible.
+age_percentage_availability <- pmap_lgl(  # Applies the availability equivalence to all four outcomes
+  age_percentage_pairs,  # Supplies the four component definitions
+  function(percentage, numerator, denominator) {  # Checks one published percentage
+    identical(  # Requires identical missingness patterns record by record
+      is.na(area_month[[percentage]]),  # Marks unavailable published percentages
+      is.na(area_month[[numerator]]) | is.na(area_month[[denominator]])  # Marks records with either rounded component unavailable
+    )  # Finishes comparing missingness patterns
+  }  # Finishes checking one age-stratified percentage
+)  # Finishes checking all four percentages
+
+# Stop when published-percentage availability disagrees with component availability.
+assert_true(  # Protects the complete-case sample definition used by models and sensitivities
+  all(age_percentage_availability),  # Requires all four missingness patterns to reconcile
+  "An age-stratified published percentage does not match its component-count availability."  # Explains an inconsistent published record
+)  # Finishes checking age-stratified percentage availability
+
 # Require each visible backlog component to remain within its denominator.
 assert_true(  # Checks published count relationships before deriving proportions
   all(area_month$ASD16a <= area_month$ASD16) &&  # Requires 13-week referrals not to exceed all open referrals
+    all(area_month$ASD16c <= area_month$ASD16b, na.rm = TRUE) &&  # Requires child 13-week referrals not to exceed all child open referrals
+    all(area_month$ASD16e <= area_month$ASD16d, na.rm = TRUE) &&  # Requires adult 13-week referrals not to exceed all adult open referrals
     all(area_month$ASD18[!area_month$suppressed_ASD18] <= area_month$ASD16a[!area_month$suppressed_ASD18]) &&  # Checks visible ASD18 counts against ASD16a
     all(area_month$ASD18a[!area_month$suppressed_ASD18a] <= area_month$ASD16a[!area_month$suppressed_ASD18a]) &&  # Checks visible ASD18a counts against ASD16a
-    all(area_month$ASD18b[!area_month$suppressed_ASD18b] <= area_month$ASD16a[!area_month$suppressed_ASD18b]),  # Checks visible ASD18b counts against ASD16a
+    all(area_month$ASD18b[!area_month$suppressed_ASD18b] <= area_month$ASD16a[!area_month$suppressed_ASD18b]) &&  # Checks visible ASD18b counts against ASD16a
+    all(area_month$ASD18e[!area_month$suppressed_ASD18e] <= area_month$ASD16c[!area_month$suppressed_ASD18e], na.rm = TRUE) &&  # Checks visible child late-contact counts
+    all(area_month$ASD18f[!area_month$suppressed_ASD18f] <= area_month$ASD16c[!area_month$suppressed_ASD18f], na.rm = TRUE) &&  # Checks visible child no-contact counts
+    all(area_month$ASD18g[!area_month$suppressed_ASD18g] <= area_month$ASD16e[!area_month$suppressed_ASD18g], na.rm = TRUE) &&  # Checks visible adult late-contact counts
+    all(area_month$ASD18h[!area_month$suppressed_ASD18h] <= area_month$ASD16e[!area_month$suppressed_ASD18h], na.rm = TRUE),  # Checks visible adult no-contact counts
   "A published backlog numerator exceeds its denominator."  # Explains an impossible published count relationship
 )  # Finishes checking backlog components
 
@@ -173,12 +233,82 @@ area_month <- area_month %>%  # Starts with checked monthly counts and covariate
     no_contact_proportion_s0 = no_contact_numerator_s0 / no_contact_denominator,  # Calculates the lower-bound no-contact share
     no_contact_proportion_s2 = no_contact_numerator_s2 / no_contact_denominator,  # Calculates the midpoint no-contact share
     no_contact_proportion_s4 = no_contact_numerator_s4 / no_contact_denominator,  # Calculates the upper-bound no-contact share
+    child_prolonged_denominator = ASD16b,  # Uses all open child referrals as the child prolonged-referral denominator
+    child_prolonged_numerator_complete_case = if_else(suppressed_ASD16b | suppressed_ASD16c, NA_real_, ASD16c),  # Leaves the child ratio missing when either rounded component is suppressed
+    child_prolonged_numerator_s0 = if_else(suppressed_ASD16b, NA_real_, if_else(suppressed_ASD16c, suppression_lower, ASD16c)),  # Assigns zero only when the child numerator is suppressed
+    child_prolonged_numerator_s2 = if_else(suppressed_ASD16b, NA_real_, if_else(suppressed_ASD16c, suppression_midpoint, ASD16c)),  # Assigns two only when the child numerator is suppressed
+    child_prolonged_numerator_s4 = if_else(suppressed_ASD16b, NA_real_, if_else(suppressed_ASD16c, suppression_upper, ASD16c)),  # Assigns four only when the child numerator is suppressed
+    child_prolonged_proportion_complete_case = child_prolonged_numerator_complete_case / child_prolonged_denominator,  # Calculates the complete-case child prolonged-referral share
+    child_prolonged_proportion_s0 = child_prolonged_numerator_s0 / child_prolonged_denominator,  # Calculates the zero-assignment child prolonged-referral share
+    child_prolonged_proportion_s2 = child_prolonged_numerator_s2 / child_prolonged_denominator,  # Calculates the midpoint child prolonged-referral share
+    child_prolonged_proportion_s4 = child_prolonged_numerator_s4 / child_prolonged_denominator,  # Calculates the upper child prolonged-referral share
+    adult_prolonged_denominator = ASD16d,  # Uses all open adult referrals as the adult prolonged-referral denominator
+    adult_prolonged_numerator_complete_case = if_else(suppressed_ASD16d | suppressed_ASD16e, NA_real_, ASD16e),  # Leaves the adult ratio missing when either rounded component is suppressed
+    adult_prolonged_numerator_s0 = if_else(suppressed_ASD16d, NA_real_, if_else(suppressed_ASD16e, suppression_lower, ASD16e)),  # Assigns zero only when the adult numerator is suppressed
+    adult_prolonged_numerator_s2 = if_else(suppressed_ASD16d, NA_real_, if_else(suppressed_ASD16e, suppression_midpoint, ASD16e)),  # Assigns two only when the adult numerator is suppressed
+    adult_prolonged_numerator_s4 = if_else(suppressed_ASD16d, NA_real_, if_else(suppressed_ASD16e, suppression_upper, ASD16e)),  # Assigns four only when the adult numerator is suppressed
+    adult_prolonged_proportion_complete_case = adult_prolonged_numerator_complete_case / adult_prolonged_denominator,  # Calculates the complete-case adult prolonged-referral share
+    adult_prolonged_proportion_s0 = adult_prolonged_numerator_s0 / adult_prolonged_denominator,  # Calculates the zero-assignment adult prolonged-referral share
+    adult_prolonged_proportion_s2 = adult_prolonged_numerator_s2 / adult_prolonged_denominator,  # Calculates the midpoint adult prolonged-referral share
+    adult_prolonged_proportion_s4 = adult_prolonged_numerator_s4 / adult_prolonged_denominator,  # Calculates the upper adult prolonged-referral share
+    child_late_denominator = ASD16c,  # Uses the rounded child 13-week open-referral count as the sensitivity denominator
+    child_late_numerator_complete_case = if_else(suppressed_ASD18e | suppressed_ASD16c, NA_real_, ASD18e),  # Leaves either suppressed rounded component missing
+    child_late_numerator_s0 = if_else(suppressed_ASD16c, NA_real_, if_else(suppressed_ASD18e, suppression_lower, ASD18e)),  # Assigns zero only when the child numerator is suppressed
+    child_late_numerator_s2 = if_else(suppressed_ASD16c, NA_real_, if_else(suppressed_ASD18e, suppression_midpoint, ASD18e)),  # Assigns two only when the child numerator is suppressed
+    child_late_numerator_s4 = if_else(suppressed_ASD16c, NA_real_, if_else(suppressed_ASD18e, suppression_upper, ASD18e)),  # Assigns four only when the child numerator is suppressed
+    child_late_proportion_complete_case = child_late_numerator_complete_case / child_late_denominator,  # Derives the rounded-count complete-case child late-contact share
+    child_late_proportion_s0 = child_late_numerator_s0 / child_late_denominator,  # Derives the zero-assignment child late-contact share
+    child_late_proportion_s2 = child_late_numerator_s2 / child_late_denominator,  # Derives the midpoint child late-contact share
+    child_late_proportion_s4 = child_late_numerator_s4 / child_late_denominator,  # Derives the upper child late-contact share
+    child_late_published_proportion = if_else(suppressed_ASD19e, NA_real_, ASD19e / 100),  # Converts the published child late-contact percentage to a central fractional outcome
+    child_no_contact_denominator = ASD16c,  # Uses the rounded child 13-week open-referral count as the sensitivity denominator
+    child_no_contact_numerator_complete_case = if_else(suppressed_ASD18f | suppressed_ASD16c, NA_real_, ASD18f),  # Leaves either suppressed rounded component missing
+    child_no_contact_numerator_s0 = if_else(suppressed_ASD16c, NA_real_, if_else(suppressed_ASD18f, suppression_lower, ASD18f)),  # Assigns zero only when the child numerator is suppressed
+    child_no_contact_numerator_s2 = if_else(suppressed_ASD16c, NA_real_, if_else(suppressed_ASD18f, suppression_midpoint, ASD18f)),  # Assigns two only when the child numerator is suppressed
+    child_no_contact_numerator_s4 = if_else(suppressed_ASD16c, NA_real_, if_else(suppressed_ASD18f, suppression_upper, ASD18f)),  # Assigns four only when the child numerator is suppressed
+    child_no_contact_proportion_complete_case = child_no_contact_numerator_complete_case / child_no_contact_denominator,  # Derives the rounded-count complete-case child no-contact share
+    child_no_contact_proportion_s0 = child_no_contact_numerator_s0 / child_no_contact_denominator,  # Derives the zero-assignment child no-contact share
+    child_no_contact_proportion_s2 = child_no_contact_numerator_s2 / child_no_contact_denominator,  # Derives the midpoint child no-contact share
+    child_no_contact_proportion_s4 = child_no_contact_numerator_s4 / child_no_contact_denominator,  # Derives the upper child no-contact share
+    child_no_contact_published_proportion = if_else(suppressed_ASD19f, NA_real_, ASD19f / 100),  # Converts the published child no-contact percentage to a central fractional outcome
+    adult_late_denominator = ASD16e,  # Uses the rounded adult 13-week open-referral count as the sensitivity denominator
+    adult_late_numerator_complete_case = if_else(suppressed_ASD18g | suppressed_ASD16e, NA_real_, ASD18g),  # Leaves either suppressed rounded component missing
+    adult_late_numerator_s0 = if_else(suppressed_ASD16e, NA_real_, if_else(suppressed_ASD18g, suppression_lower, ASD18g)),  # Assigns zero only when the adult numerator is suppressed
+    adult_late_numerator_s2 = if_else(suppressed_ASD16e, NA_real_, if_else(suppressed_ASD18g, suppression_midpoint, ASD18g)),  # Assigns two only when the adult numerator is suppressed
+    adult_late_numerator_s4 = if_else(suppressed_ASD16e, NA_real_, if_else(suppressed_ASD18g, suppression_upper, ASD18g)),  # Assigns four only when the adult numerator is suppressed
+    adult_late_proportion_complete_case = adult_late_numerator_complete_case / adult_late_denominator,  # Derives the rounded-count complete-case adult late-contact share
+    adult_late_proportion_s0 = adult_late_numerator_s0 / adult_late_denominator,  # Derives the zero-assignment adult late-contact share
+    adult_late_proportion_s2 = adult_late_numerator_s2 / adult_late_denominator,  # Derives the midpoint adult late-contact share
+    adult_late_proportion_s4 = adult_late_numerator_s4 / adult_late_denominator,  # Derives the upper adult late-contact share
+    adult_late_published_proportion = if_else(suppressed_ASD19g, NA_real_, ASD19g / 100),  # Converts the published adult late-contact percentage to a central fractional outcome
+    adult_no_contact_denominator = ASD16e,  # Uses the rounded adult 13-week open-referral count as the sensitivity denominator
+    adult_no_contact_numerator_complete_case = if_else(suppressed_ASD18h | suppressed_ASD16e, NA_real_, ASD18h),  # Leaves either suppressed rounded component missing
+    adult_no_contact_numerator_s0 = if_else(suppressed_ASD16e, NA_real_, if_else(suppressed_ASD18h, suppression_lower, ASD18h)),  # Assigns zero only when the adult numerator is suppressed
+    adult_no_contact_numerator_s2 = if_else(suppressed_ASD16e, NA_real_, if_else(suppressed_ASD18h, suppression_midpoint, ASD18h)),  # Assigns two only when the adult numerator is suppressed
+    adult_no_contact_numerator_s4 = if_else(suppressed_ASD16e, NA_real_, if_else(suppressed_ASD18h, suppression_upper, ASD18h)),  # Assigns four only when the adult numerator is suppressed
+    adult_no_contact_proportion_complete_case = adult_no_contact_numerator_complete_case / adult_no_contact_denominator,  # Derives the rounded-count complete-case adult no-contact share
+    adult_no_contact_proportion_s0 = adult_no_contact_numerator_s0 / adult_no_contact_denominator,  # Derives the zero-assignment adult no-contact share
+    adult_no_contact_proportion_s2 = adult_no_contact_numerator_s2 / adult_no_contact_denominator,  # Derives the midpoint adult no-contact share
+    adult_no_contact_proportion_s4 = adult_no_contact_numerator_s4 / adult_no_contact_denominator,  # Derives the upper adult no-contact share
+    adult_no_contact_published_proportion = if_else(suppressed_ASD19h, NA_real_, ASD19h / 100),  # Converts the published adult no-contact percentage to a central fractional outcome
     open_referrals_per_100k = 100000 * ASD16 / resident_population,  # Standardises open referrals to the resident population
     complete_case_prolonged = !suppressed_ASD16a & !suppressed_ASD16,  # Marks observed prolonged-backlog records
+    complete_case_child_prolonged = !is.na(child_prolonged_proportion_complete_case),  # Marks complete child prolonged-referral ratios
+    complete_case_adult_prolonged = !is.na(adult_prolonged_proportion_complete_case),  # Marks complete adult prolonged-referral ratios
+    child_prolonged_scenarios_available = !is.na(child_prolonged_proportion_s0) & !is.na(child_prolonged_proportion_s2) & !is.na(child_prolonged_proportion_s4),  # Marks child records retained under every numerator assignment
+    adult_prolonged_scenarios_available = !is.na(adult_prolonged_proportion_s0) & !is.na(adult_prolonged_proportion_s2) & !is.na(adult_prolonged_proportion_s4),  # Marks adult records retained under every numerator assignment
     complete_case_late = !suppressed_ASD18a & !suppressed_ASD16a,  # Marks observed late-contact records
     complete_case_no_contact = !suppressed_ASD18b & !suppressed_ASD16a,  # Marks observed no-contact records
     late_scenarios_available = !is.na(late_proportion_s0) & !is.na(late_proportion_s2) & !is.na(late_proportion_s4),  # Marks records available in all late-contact scenarios
-    no_contact_scenarios_available = !is.na(no_contact_proportion_s0) & !is.na(no_contact_proportion_s2) & !is.na(no_contact_proportion_s4)  # Marks records available in all no-contact scenarios
+    no_contact_scenarios_available = !is.na(no_contact_proportion_s0) & !is.na(no_contact_proportion_s2) & !is.na(no_contact_proportion_s4),  # Marks records available in all no-contact scenarios
+    complete_case_child_late = !is.na(child_late_published_proportion),  # Marks published child late-contact percentages available for central models
+    complete_case_child_no_contact = !is.na(child_no_contact_published_proportion),  # Marks published child no-contact percentages available for central models
+    complete_case_adult_late = !is.na(adult_late_published_proportion),  # Marks published adult late-contact percentages available for central models
+    complete_case_adult_no_contact = !is.na(adult_no_contact_published_proportion),  # Marks published adult no-contact percentages available for central models
+    child_late_scenarios_available = !is.na(child_late_proportion_s0) & !is.na(child_late_proportion_s2) & !is.na(child_late_proportion_s4),  # Marks child late-contact records available in all rounded-count scenarios
+    child_no_contact_scenarios_available = !is.na(child_no_contact_proportion_s0) & !is.na(child_no_contact_proportion_s2) & !is.na(child_no_contact_proportion_s4),  # Marks child no-contact records available in all rounded-count scenarios
+    adult_late_scenarios_available = !is.na(adult_late_proportion_s0) & !is.na(adult_late_proportion_s2) & !is.na(adult_late_proportion_s4),  # Marks adult late-contact records available in all rounded-count scenarios
+    adult_no_contact_scenarios_available = !is.na(adult_no_contact_proportion_s0) & !is.na(adult_no_contact_proportion_s2) & !is.na(adult_no_contact_proportion_s4)  # Marks adult no-contact records available in all rounded-count scenarios
   )  # Finishes deriving monthly backlog outcomes
 
 # Require every scenario numerator to remain within its disclosure-compatible denominator.
@@ -188,17 +318,41 @@ assert_true(  # Checks all six substituted numerators
     all(area_month$late_numerator_s4 <= area_month$late_denominator) &&  # Checks the upper late-contact assignment
     all(area_month$no_contact_numerator_s0 <= area_month$no_contact_denominator) &&  # Checks the zero no-contact assignment
     all(area_month$no_contact_numerator_s2 <= area_month$no_contact_denominator) &&  # Checks the midpoint no-contact assignment
-    all(area_month$no_contact_numerator_s4 <= area_month$no_contact_denominator),  # Checks the upper no-contact assignment
+    all(area_month$no_contact_numerator_s4 <= area_month$no_contact_denominator) &&  # Checks the upper no-contact assignment
+    all(area_month$child_prolonged_numerator_s0 <= area_month$child_prolonged_denominator, na.rm = TRUE) &&  # Checks the zero child prolonged-referral assignment
+    all(area_month$child_prolonged_numerator_s2 <= area_month$child_prolonged_denominator, na.rm = TRUE) &&  # Checks the midpoint child prolonged-referral assignment
+    all(area_month$child_prolonged_numerator_s4 <= area_month$child_prolonged_denominator, na.rm = TRUE) &&  # Checks the upper child prolonged-referral assignment
+    all(area_month$adult_prolonged_numerator_s0 <= area_month$adult_prolonged_denominator, na.rm = TRUE) &&  # Checks the zero adult prolonged-referral assignment
+    all(area_month$adult_prolonged_numerator_s2 <= area_month$adult_prolonged_denominator, na.rm = TRUE) &&  # Checks the midpoint adult prolonged-referral assignment
+    all(area_month$adult_prolonged_numerator_s4 <= area_month$adult_prolonged_denominator, na.rm = TRUE) &&  # Checks the upper adult prolonged-referral assignment
+    all(area_month$child_late_numerator_s0 <= area_month$child_late_denominator, na.rm = TRUE) &&  # Checks the zero child late-contact assignment
+    all(area_month$child_late_numerator_s2 <= area_month$child_late_denominator, na.rm = TRUE) &&  # Checks the midpoint child late-contact assignment
+    all(area_month$child_late_numerator_s4 <= area_month$child_late_denominator, na.rm = TRUE) &&  # Checks the upper child late-contact assignment
+    all(area_month$child_no_contact_numerator_s0 <= area_month$child_no_contact_denominator, na.rm = TRUE) &&  # Checks the zero child no-contact assignment
+    all(area_month$child_no_contact_numerator_s2 <= area_month$child_no_contact_denominator, na.rm = TRUE) &&  # Checks the midpoint child no-contact assignment
+    all(area_month$child_no_contact_numerator_s4 <= area_month$child_no_contact_denominator, na.rm = TRUE) &&  # Checks the upper child no-contact assignment
+    all(area_month$adult_late_numerator_s0 <= area_month$adult_late_denominator, na.rm = TRUE) &&  # Checks the zero adult late-contact assignment
+    all(area_month$adult_late_numerator_s2 <= area_month$adult_late_denominator, na.rm = TRUE) &&  # Checks the midpoint adult late-contact assignment
+    all(area_month$adult_late_numerator_s4 <= area_month$adult_late_denominator, na.rm = TRUE) &&  # Checks the upper adult late-contact assignment
+    all(area_month$adult_no_contact_numerator_s0 <= area_month$adult_no_contact_denominator, na.rm = TRUE) &&  # Checks the zero adult no-contact assignment
+    all(area_month$adult_no_contact_numerator_s2 <= area_month$adult_no_contact_denominator, na.rm = TRUE) &&  # Checks the midpoint adult no-contact assignment
+    all(area_month$adult_no_contact_numerator_s4 <= area_month$adult_no_contact_denominator, na.rm = TRUE),  # Checks the upper adult no-contact assignment
   "A suppressed-count assignment exceeds its denominator."  # Explains an impossible disclosure scenario
 )  # Finishes checking scenario numerators
 
 # Collect every derived backlog proportion for a common range check.
 derived_proportions <- c(  # Lists complete-case and scenario proportions
   "prolonged_proportion",  # Includes the prolonged backlog share
+  "child_prolonged_proportion_complete_case", "child_prolonged_proportion_s0", "child_prolonged_proportion_s2", "child_prolonged_proportion_s4",  # Includes all child prolonged-referral variants
+  "adult_prolonged_proportion_complete_case", "adult_prolonged_proportion_s0", "adult_prolonged_proportion_s2", "adult_prolonged_proportion_s4",  # Includes all adult prolonged-referral variants
   "late_proportion_complete_case",  # Includes complete-case late contact
   "late_proportion_s0", "late_proportion_s2", "late_proportion_s4",  # Includes all late-contact scenarios
   "no_contact_proportion_complete_case",  # Includes complete-case no contact
-  "no_contact_proportion_s0", "no_contact_proportion_s2", "no_contact_proportion_s4"  # Includes all no-contact scenarios
+  "no_contact_proportion_s0", "no_contact_proportion_s2", "no_contact_proportion_s4",  # Includes all no-contact scenarios
+  "child_late_proportion_complete_case", "child_late_proportion_s0", "child_late_proportion_s2", "child_late_proportion_s4", "child_late_published_proportion",  # Includes child late-contact count and published variants
+  "child_no_contact_proportion_complete_case", "child_no_contact_proportion_s0", "child_no_contact_proportion_s2", "child_no_contact_proportion_s4", "child_no_contact_published_proportion",  # Includes child no-contact count and published variants
+  "adult_late_proportion_complete_case", "adult_late_proportion_s0", "adult_late_proportion_s2", "adult_late_proportion_s4", "adult_late_published_proportion",  # Includes adult late-contact count and published variants
+  "adult_no_contact_proportion_complete_case", "adult_no_contact_proportion_s0", "adult_no_contact_proportion_s2", "adult_no_contact_proportion_s4", "adult_no_contact_published_proportion"  # Includes adult no-contact count and published variants
 )  # Finishes listing derived proportions
 
 # Flatten the derived proportions for one missing-aware range check.
@@ -215,10 +369,22 @@ area_month <- area_month %>%  # Starts with monthly outcome availability flags
   group_by(sicbl_code_hcode) %>%  # Evaluates completeness separately within each sub-ICB
   mutate(  # Repeats each area-level balance result across its 12 records
     balanced_prolonged = sum(complete_case_prolonged) == 12L,  # Marks areas with 12 observed prolonged-backlog records
+    balanced_child_prolonged_complete_case = sum(complete_case_child_prolonged) == 12L,  # Marks complete child prolonged-referral panels
+    balanced_child_prolonged_scenarios = sum(child_prolonged_scenarios_available) == 12L,  # Marks child panels retained in every suppression scenario
+    balanced_adult_prolonged_complete_case = sum(complete_case_adult_prolonged) == 12L,  # Marks complete adult prolonged-referral panels
+    balanced_adult_prolonged_scenarios = sum(adult_prolonged_scenarios_available) == 12L,  # Marks adult panels retained in every suppression scenario
     balanced_late_complete_case = sum(complete_case_late) == 12L,  # Marks areas with 12 observed late-contact records
     balanced_late_scenarios = sum(late_scenarios_available) == 12L,  # Marks areas available in every late-contact scenario month
     balanced_no_contact_complete_case = sum(complete_case_no_contact) == 12L,  # Marks areas with 12 observed no-contact records
-    balanced_no_contact_scenarios = sum(no_contact_scenarios_available) == 12L  # Marks areas available in every no-contact scenario month
+    balanced_no_contact_scenarios = sum(no_contact_scenarios_available) == 12L,  # Marks areas available in every no-contact scenario month
+    balanced_child_late_complete_case = sum(complete_case_child_late) == 12L,  # Marks complete published child late-contact panels
+    balanced_child_late_scenarios = sum(child_late_scenarios_available) == 12L,  # Marks complete child late-contact count-scenario panels
+    balanced_child_no_contact_complete_case = sum(complete_case_child_no_contact) == 12L,  # Marks complete published child no-contact panels
+    balanced_child_no_contact_scenarios = sum(child_no_contact_scenarios_available) == 12L,  # Marks complete child no-contact count-scenario panels
+    balanced_adult_late_complete_case = sum(complete_case_adult_late) == 12L,  # Marks complete published adult late-contact panels
+    balanced_adult_late_scenarios = sum(adult_late_scenarios_available) == 12L,  # Marks complete adult late-contact count-scenario panels
+    balanced_adult_no_contact_complete_case = sum(complete_case_adult_no_contact) == 12L,  # Marks complete published adult no-contact panels
+    balanced_adult_no_contact_scenarios = sum(adult_no_contact_scenarios_available) == 12L  # Marks complete adult no-contact count-scenario panels
   ) %>%  # Passes the flagged panel to group removal
   ungroup()  # Restores an ungrouped area-month table
 
@@ -339,10 +505,48 @@ rounding_asd18b <- build_rounding_check(  # Builds the no-contact reconciliation
   "suppressed_ASD18b", "suppressed_ASD19b", "ASD18b / ASD16a"  # Supplies disclosure flags and the output label
 )  # Finishes checking ASD18b against ASD19b
 
-# Combine all three count-to-percentage reconciliation results.
+# Check the child late-first-appointment percentage against its rounded components.
+rounding_asd18e <- build_rounding_check(  # Builds the child late-contact reconciliation
+  area_month, "ASD18e", "ASD16c", "ASD19e",  # Supplies child numerator, denominator, and percentage fields
+  "suppressed_ASD18e", "suppressed_ASD19e", "ASD18e / ASD16c"  # Supplies disclosure flags and the output label
+)  # Finishes checking ASD18e against ASD19e
+
+# Check the child no-contact percentage against its rounded components.
+rounding_asd18f <- build_rounding_check(  # Builds the child no-contact reconciliation
+  area_month, "ASD18f", "ASD16c", "ASD19f",  # Supplies child numerator, denominator, and percentage fields
+  "suppressed_ASD18f", "suppressed_ASD19f", "ASD18f / ASD16c"  # Supplies disclosure flags and the output label
+)  # Finishes checking ASD18f against ASD19f
+
+# Check the adult late-first-appointment percentage against its rounded components.
+rounding_asd18g <- build_rounding_check(  # Builds the adult late-contact reconciliation
+  area_month, "ASD18g", "ASD16e", "ASD19g",  # Supplies adult numerator, denominator, and percentage fields
+  "suppressed_ASD18g", "suppressed_ASD19g", "ASD18g / ASD16e"  # Supplies disclosure flags and the output label
+)  # Finishes checking ASD18g against ASD19g
+
+# Check the adult no-contact percentage against its rounded components.
+rounding_asd18h <- build_rounding_check(  # Builds the adult no-contact reconciliation
+  area_month, "ASD18h", "ASD16e", "ASD19h",  # Supplies adult numerator, denominator, and percentage fields
+  "suppressed_ASD18h", "suppressed_ASD19h", "ASD18h / ASD16e"  # Supplies disclosure flags and the output label
+)  # Finishes checking ASD18h against ASD19h
+
+# Combine all seven count-to-percentage reconciliation results.
 rounding_compatibility <- bind_rows(  # Stacks the checks without changing their order
-  rounding_asd18, rounding_asd18a, rounding_asd18b  # Supplies broad, late, and no-contact results
+  rounding_asd18, rounding_asd18a, rounding_asd18b,  # Supplies the three all-age checks
+  rounding_asd18e, rounding_asd18f, rounding_asd18g, rounding_asd18h  # Supplies four age-stratified checks
 )  # Finishes combining rounding checks
+
+# Require exactly the seven intended count-to-percentage mappings.
+expected_rounding_outcomes <- c(  # Lists the fixed rounding-audit labels
+  "ASD18 / ASD16a", "ASD18a / ASD16a", "ASD18b / ASD16a",  # Includes the three all-age mappings
+  "ASD18e / ASD16c", "ASD18f / ASD16c", "ASD18g / ASD16e", "ASD18h / ASD16e"  # Includes four age-stratified mappings
+)  # Finishes listing rounding-audit labels
+
+# Stop if a mapping is omitted, duplicated, or introduced unintentionally.
+assert_true(  # Checks the complete rounding-audit outcome set
+  setequal(unique(rounding_compatibility$outcome), expected_rounding_outcomes) &&  # Requires exactly the seven expected labels
+    nrow(rounding_compatibility) == 1272L * length(expected_rounding_outcomes),  # Requires one row per area-month and mapping
+  "The count-to-percentage rounding audit does not contain the seven planned mappings."  # Explains an incomplete rounding audit
+)  # Finishes checking rounding-audit mappings
 
 # Require every eligible count-derived interval to overlap its published interval.
 assert_true(  # Checks all visible publisher percentages
@@ -365,16 +569,39 @@ analysis_area_month <- area_month %>%  # Starts with the complete checked area-m
     resident_population, pct_under18, pct_female, pct_nonwhite, pct_urban,  # Retains population and composition covariates
     imd, imd_sd, income, income_sd, imd_quintile,  # Retains deprivation measures used in descriptions and models
     month_index, month,  # Retains numeric and labelled calendar month fields
-    ASD16a,  # Retains the relevant caseload for late-contact missingness comparisons
+    ASD16a, ASD16b, ASD16c, ASD16d, ASD16e,  # Retains all-age, child, and adult caseloads for missingness comparisons
     prolonged_numerator, prolonged_denominator, prolonged_proportion,  # Retains the prolonged-backlog model fields
+    child_prolonged_numerator_complete_case, child_prolonged_numerator_s0, child_prolonged_numerator_s2, child_prolonged_numerator_s4, child_prolonged_denominator,  # Retains child prolonged-referral rounded-count inputs
+    child_prolonged_proportion_complete_case, child_prolonged_proportion_s0, child_prolonged_proportion_s2, child_prolonged_proportion_s4,  # Retains child prolonged-referral outcome variants
+    adult_prolonged_numerator_complete_case, adult_prolonged_numerator_s0, adult_prolonged_numerator_s2, adult_prolonged_numerator_s4, adult_prolonged_denominator,  # Retains adult prolonged-referral rounded-count inputs
+    adult_prolonged_proportion_complete_case, adult_prolonged_proportion_s0, adult_prolonged_proportion_s2, adult_prolonged_proportion_s4,  # Retains adult prolonged-referral outcome variants
     late_numerator_complete_case, late_numerator_s0, late_numerator_s2, late_numerator_s4, late_denominator,  # Retains all late-contact numerators and their denominator
     late_proportion_complete_case, late_proportion_s0, late_proportion_s2, late_proportion_s4,  # Retains all late-contact outcome variants
     no_contact_numerator_complete_case, no_contact_numerator_s0, no_contact_numerator_s2, no_contact_numerator_s4, no_contact_denominator,  # Retains all no-contact numerators and their denominator
     no_contact_proportion_complete_case, no_contact_proportion_s0, no_contact_proportion_s2, no_contact_proportion_s4,  # Retains all no-contact outcome variants
+    child_late_numerator_complete_case, child_late_numerator_s0, child_late_numerator_s2, child_late_numerator_s4, child_late_denominator,  # Retains child late-contact rounded-count inputs
+    child_late_proportion_complete_case, child_late_proportion_s0, child_late_proportion_s2, child_late_proportion_s4, child_late_published_proportion,  # Retains child late-contact sensitivity and published outcomes
+    child_no_contact_numerator_complete_case, child_no_contact_numerator_s0, child_no_contact_numerator_s2, child_no_contact_numerator_s4, child_no_contact_denominator,  # Retains child no-contact rounded-count inputs
+    child_no_contact_proportion_complete_case, child_no_contact_proportion_s0, child_no_contact_proportion_s2, child_no_contact_proportion_s4, child_no_contact_published_proportion,  # Retains child no-contact sensitivity and published outcomes
+    adult_late_numerator_complete_case, adult_late_numerator_s0, adult_late_numerator_s2, adult_late_numerator_s4, adult_late_denominator,  # Retains adult late-contact rounded-count inputs
+    adult_late_proportion_complete_case, adult_late_proportion_s0, adult_late_proportion_s2, adult_late_proportion_s4, adult_late_published_proportion,  # Retains adult late-contact sensitivity and published outcomes
+    adult_no_contact_numerator_complete_case, adult_no_contact_numerator_s0, adult_no_contact_numerator_s2, adult_no_contact_numerator_s4, adult_no_contact_denominator,  # Retains adult no-contact rounded-count inputs
+    adult_no_contact_proportion_complete_case, adult_no_contact_proportion_s0, adult_no_contact_proportion_s2, adult_no_contact_proportion_s4, adult_no_contact_published_proportion,  # Retains adult no-contact sensitivity and published outcomes
     open_referrals_per_100k,  # Retains the population-standardised backlog descriptor
-    balanced_late_complete_case, balanced_no_contact_complete_case  # Retains the two balance flags used in sensitivity analyses
+    balanced_late_complete_case, balanced_no_contact_complete_case,  # Retains all-age complete-case balance flags
+    balanced_child_prolonged_complete_case, balanced_adult_prolonged_complete_case,  # Retains complete child and adult prolonged-referral panel flags
+    balanced_child_late_complete_case, balanced_child_no_contact_complete_case,  # Retains published child outcome balance flags
+    balanced_adult_late_complete_case, balanced_adult_no_contact_complete_case  # Retains published adult outcome balance flags
   ) %>%  # Passes the downstream monthly fields to stable ordering
   arrange(sicbl_code_hcode, reporting_period_end)  # Orders records by area and month
+
+# Require the reduced monthly source to retain every planned record and downstream field.
+assert_true(  # Checks monthly grain and the fixed reduced schema
+  nrow(analysis_area_month) == 1272L &&  # Requires 106 areas by 12 months
+    n_distinct(analysis_area_month$sicbl_code_hcode) == 106L &&  # Requires all analytical areas
+    ncol(analysis_area_month) == 110L,  # Requires the original fields plus child and adult prolonged-referral additions
+  "The reduced monthly analysis dataset has an unexpected grain or schema."  # Explains a missing record or downstream field
+)  # Finishes checking the monthly analytical source
 
 # Save the monthly dataset used by backlog models and diagnostics.
 write_csv(  # Writes the reduced area-month analytical source
@@ -410,8 +637,14 @@ suppression_missingness <- bind_rows(  # Stacks quarterly waiting-time and month
   area_quarter %>% transmute(reporting_period_end, time_basis = "Quarter", outcome = "ASD25 child", suppressed = suppressed_ASD25a, missing = is.na(asd25_child)),  # Summarises child waiting-time availability
   area_quarter %>% transmute(reporting_period_end, time_basis = "Quarter", outcome = "ASD25 adult", suppressed = suppressed_ASD25b, missing = is.na(asd25_adult)),  # Summarises adult waiting-time availability
   area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Prolonged backlog", suppressed = !complete_case_prolonged, missing = !complete_case_prolonged),  # Summarises prolonged-backlog completeness
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Child prolonged open referral", suppressed = !complete_case_child_prolonged, missing = !complete_case_child_prolonged),  # Summarises child prolonged-referral completeness
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Adult prolonged open referral", suppressed = !complete_case_adult_prolonged, missing = !complete_case_adult_prolonged),  # Summarises adult prolonged-referral completeness
   area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Late contact", suppressed = !complete_case_late, missing = !complete_case_late),  # Summarises late-contact complete cases
-  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "No contact", suppressed = !complete_case_no_contact, missing = !complete_case_no_contact)  # Summarises no-contact complete cases
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "No contact", suppressed = !complete_case_no_contact, missing = !complete_case_no_contact),  # Summarises no-contact complete cases
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Child late contact", suppressed = suppressed_ASD19e, missing = is.na(child_late_published_proportion)),  # Summarises published child late-contact availability
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Child no contact", suppressed = suppressed_ASD19f, missing = is.na(child_no_contact_published_proportion)),  # Summarises published child no-contact availability
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Adult late contact", suppressed = suppressed_ASD19g, missing = is.na(adult_late_published_proportion)),  # Summarises published adult late-contact availability
+  area_month %>% transmute(reporting_period_end, time_basis = "Month", outcome = "Adult no contact", suppressed = suppressed_ASD19h, missing = is.na(adult_no_contact_published_proportion))  # Summarises published adult no-contact availability
 ) %>%  # Passes record-level availability to period-outcome aggregation
   group_by(reporting_period_end, time_basis, outcome) %>%  # Groups records within each outcome period
   summarise(  # Counts eligible, suppressed, missing, and usable area-periods
@@ -421,6 +654,14 @@ suppression_missingness <- bind_rows(  # Stacks quarterly waiting-time and month
     usable_area_periods = sum(!missing),  # Counts area-periods available for complete-case analysis
     .groups = "drop"  # Returns an ungrouped summary table
   )  # Finishes summarising suppression and missingness
+
+# Require 12 outcomes across their complete calendar-2025 reporting periods.
+assert_true(  # Checks the full availability log before saving it
+  nrow(suppression_missingness) == 120L &&  # Requires three outcomes by four quarters plus nine outcomes by 12 months
+    n_distinct(suppression_missingness$outcome) == 12L &&  # Requires all 12 substantive outcomes
+    all(suppression_missingness$eligible_area_periods == 106L),  # Requires every period to begin with all 106 areas
+  "Suppression and missingness output has an unexpected outcome-period structure."  # Explains an incomplete availability log
+)  # Finishes checking suppression and missingness output
 
 # Save outcome-specific missingness counts for reporting.
 write_csv(  # Writes one row per outcome period
@@ -452,6 +693,26 @@ model_sample_flow <- tribble(  # Creates the prespecified model-sample table
   n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_prolonged]),  # Counts contributing prolonged-backlog areas
   n_distinct(area_month$sicbl_code_hcode[area_month$balanced_prolonged]),  # Counts complete prolonged-backlog panels
   "Complete observed counts",  # Records prolonged-backlog handling
+  "Child prolonged open referral complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies the complete-case child prolonged-referral outcome
+  sum(area_month$complete_case_child_prolonged),  # Counts usable child prolonged-referral area-months
+  n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_child_prolonged]),  # Counts contributing child prolonged-referral areas
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_child_prolonged_complete_case]),  # Counts complete child prolonged-referral panels
+  "Rounded ASD16c/ASD16b counts; suppressed values remain missing",  # Records complete-case child prolonged-referral handling
+  "Child prolonged open referral scenarios", "Twelve monthly cross-sections", nrow(area_month),  # Identifies child prolonged-referral numerator scenarios
+  sum(area_month$child_prolonged_scenarios_available),  # Counts child area-months retained under all numerator assignments
+  n_distinct(area_month$sicbl_code_hcode[area_month$child_prolonged_scenarios_available]),  # Counts areas contributing to child numerator scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_child_prolonged_scenarios]),  # Counts complete child scenario panels
+  suppression_description,  # Records child suppressed-numerator assignments
+  "Adult prolonged open referral complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies the complete-case adult prolonged-referral outcome
+  sum(area_month$complete_case_adult_prolonged),  # Counts usable adult prolonged-referral area-months
+  n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_adult_prolonged]),  # Counts contributing adult prolonged-referral areas
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_adult_prolonged_complete_case]),  # Counts complete adult prolonged-referral panels
+  "Rounded ASD16e/ASD16d counts; suppressed values remain missing",  # Records complete-case adult prolonged-referral handling
+  "Adult prolonged open referral scenarios", "Twelve monthly cross-sections", nrow(area_month),  # Identifies adult prolonged-referral numerator scenarios
+  sum(area_month$adult_prolonged_scenarios_available),  # Counts adult area-months retained under all numerator assignments
+  n_distinct(area_month$sicbl_code_hcode[area_month$adult_prolonged_scenarios_available]),  # Counts areas contributing to adult numerator scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_adult_prolonged_scenarios]),  # Counts complete adult scenario panels
+  suppression_description,  # Records adult suppressed-numerator assignments
   "Late contact complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies complete-case late contact and eligible records
   sum(area_month$complete_case_late),  # Counts usable complete-case late-contact area-months
   n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_late]),  # Counts areas contributing complete-case late contact
@@ -471,8 +732,55 @@ model_sample_flow <- tribble(  # Creates the prespecified model-sample table
   sum(area_month$no_contact_scenarios_available),  # Counts area-months available under all no-contact assignments
   n_distinct(area_month$sicbl_code_hcode[area_month$no_contact_scenarios_available]),  # Counts areas contributing to no-contact scenarios
   n_distinct(area_month$sicbl_code_hcode[area_month$balanced_no_contact_scenarios]),  # Counts complete no-contact scenario panels
-  suppression_description  # Records the no-contact suppressed-count assignments
+  suppression_description,  # Records the no-contact suppressed-count assignments
+  "Child late contact complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies the published child late-contact outcome
+  sum(area_month$complete_case_child_late),  # Counts usable published child late-contact area-months
+  n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_child_late]),  # Counts contributing child late-contact areas
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_child_late_complete_case]),  # Counts complete published child late-contact panels
+  "Published ASD19e percentage; suppressed values remain missing",  # Records published child late-contact handling
+  "Child late contact scenarios", "Twelve monthly cross-sections", nrow(area_month),  # Identifies rounded-count child late-contact scenarios
+  sum(area_month$child_late_scenarios_available),  # Counts child late-contact records available in all count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$child_late_scenarios_available]),  # Counts child late-contact areas in count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_child_late_scenarios]),  # Counts complete child late-contact count-scenario panels
+  suppression_description,  # Records child late-contact suppressed-numerator assignments
+  "Child no contact complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies the published child no-contact outcome
+  sum(area_month$complete_case_child_no_contact),  # Counts usable published child no-contact area-months
+  n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_child_no_contact]),  # Counts contributing child no-contact areas
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_child_no_contact_complete_case]),  # Counts complete published child no-contact panels
+  "Published ASD19f percentage; suppressed values remain missing",  # Records published child no-contact handling
+  "Child no contact scenarios", "Twelve monthly cross-sections", nrow(area_month),  # Identifies rounded-count child no-contact scenarios
+  sum(area_month$child_no_contact_scenarios_available),  # Counts child no-contact records available in all count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$child_no_contact_scenarios_available]),  # Counts child no-contact areas in count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_child_no_contact_scenarios]),  # Counts complete child no-contact count-scenario panels
+  suppression_description,  # Records child no-contact suppressed-numerator assignments
+  "Adult late contact complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies the published adult late-contact outcome
+  sum(area_month$complete_case_adult_late),  # Counts usable published adult late-contact area-months
+  n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_adult_late]),  # Counts contributing adult late-contact areas
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_adult_late_complete_case]),  # Counts complete published adult late-contact panels
+  "Published ASD19g percentage; suppressed values remain missing",  # Records published adult late-contact handling
+  "Adult late contact scenarios", "Twelve monthly cross-sections", nrow(area_month),  # Identifies rounded-count adult late-contact scenarios
+  sum(area_month$adult_late_scenarios_available),  # Counts adult late-contact records available in all count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$adult_late_scenarios_available]),  # Counts adult late-contact areas in count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_adult_late_scenarios]),  # Counts complete adult late-contact count-scenario panels
+  suppression_description,  # Records adult late-contact suppressed-numerator assignments
+  "Adult no contact complete case", "Twelve monthly cross-sections", nrow(area_month),  # Identifies the published adult no-contact outcome
+  sum(area_month$complete_case_adult_no_contact),  # Counts usable published adult no-contact area-months
+  n_distinct(area_month$sicbl_code_hcode[area_month$complete_case_adult_no_contact]),  # Counts contributing adult no-contact areas
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_adult_no_contact_complete_case]),  # Counts complete published adult no-contact panels
+  "Published ASD19h percentage; suppressed values remain missing",  # Records published adult no-contact handling
+  "Adult no contact scenarios", "Twelve monthly cross-sections", nrow(area_month),  # Identifies rounded-count adult no-contact scenarios
+  sum(area_month$adult_no_contact_scenarios_available),  # Counts adult no-contact records available in all count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$adult_no_contact_scenarios_available]),  # Counts adult no-contact areas in count scenarios
+  n_distinct(area_month$sicbl_code_hcode[area_month$balanced_adult_no_contact_scenarios]),  # Counts complete adult no-contact count-scenario panels
+  suppression_description  # Records adult no-contact suppressed-numerator assignments
 )  # Finishes recording model-sample flow
+
+# Require all waiting-time, all-age, and age-stratified open-referral handling rows.
+assert_true(  # Checks the complete model-sample flow before saving
+  nrow(model_sample_flow) == 20L &&  # Requires three waiting, five all-age, and 12 age-stratified rows
+    n_distinct(model_sample_flow$outcome) == 20L,  # Requires one row per planned outcome-handling rule
+  "Model-sample flow does not contain all 20 planned handling rows."  # Explains an incomplete sample-flow log
+)  # Finishes checking model-sample flow
 
 # Save the prespecified model-sample flow.
 write_csv(  # Writes one row per planned outcome handling rule
@@ -491,6 +799,14 @@ outcome_codebook <- tribble(  # Creates the outcome metadata table
   "asd26_child", "contacted referrals", "Published ASD26a", "Information-volume descriptor and sensitivity weight",  # Documents child contacted-referral count
   "asd26_adult", "contacted referrals", "Published ASD26b", "Information-volume descriptor and sensitivity weight",  # Documents adult contacted-referral count
   "prolonged_proportion", "proportion", "ASD16a", "ASD16",  # Documents prolonged backlog
+  "child_prolonged_proportion_complete_case", "proportion", "Observed rounded ASD16c", "Observed rounded ASD16b",  # Documents the complete-case child prolonged-referral outcome
+  "child_prolonged_proportion_s0", "proportion", "ASD16c with suppressed values set to 0", "ASD16b; denominator suppression remains missing",  # Documents the lower child prolonged-referral scenario
+  "child_prolonged_proportion_s2", "proportion", "ASD16c with suppressed values set to 2", "ASD16b; denominator suppression remains missing",  # Documents the midpoint child prolonged-referral scenario
+  "child_prolonged_proportion_s4", "proportion", "ASD16c with suppressed values set to 4", "ASD16b; denominator suppression remains missing",  # Documents the upper child prolonged-referral scenario
+  "adult_prolonged_proportion_complete_case", "proportion", "Observed rounded ASD16e", "Observed rounded ASD16d",  # Documents the complete-case adult prolonged-referral outcome
+  "adult_prolonged_proportion_s0", "proportion", "ASD16e with suppressed values set to 0", "ASD16d; denominator suppression remains missing",  # Documents the lower adult prolonged-referral scenario
+  "adult_prolonged_proportion_s2", "proportion", "ASD16e with suppressed values set to 2", "ASD16d; denominator suppression remains missing",  # Documents the midpoint adult prolonged-referral scenario
+  "adult_prolonged_proportion_s4", "proportion", "ASD16e with suppressed values set to 4", "ASD16d; denominator suppression remains missing",  # Documents the upper adult prolonged-referral scenario
   "late_proportion_complete_case", "proportion", "Observed ASD18a", "ASD16a",  # Documents complete-case late contact
   "late_proportion_s0", "proportion", "ASD18a with suppressed values set to 0", "ASD16a",  # Documents the lower late-contact scenario
   "late_proportion_s2", "proportion", "ASD18a with suppressed values set to 2", "ASD16a",  # Documents the midpoint late-contact scenario
@@ -499,8 +815,35 @@ outcome_codebook <- tribble(  # Creates the outcome metadata table
   "no_contact_proportion_s0", "proportion", "ASD18b with suppressed values set to 0", "ASD16a",  # Documents the lower no-contact scenario
   "no_contact_proportion_s2", "proportion", "ASD18b with suppressed values set to 2", "ASD16a",  # Documents the midpoint no-contact scenario
   "no_contact_proportion_s4", "proportion", "ASD18b with suppressed values set to 4", "ASD16a",  # Documents the upper no-contact scenario
+  "child_late_proportion_complete_case", "proportion", "Observed rounded ASD18e", "Observed rounded ASD16c",  # Documents the child late-contact rounded-count complete case
+  "child_late_proportion_s0", "proportion", "ASD18e with suppressed values set to 0", "ASD16c; denominator suppression remains missing",  # Documents the lower child late-contact scenario
+  "child_late_proportion_s2", "proportion", "ASD18e with suppressed values set to 2", "ASD16c; denominator suppression remains missing",  # Documents the midpoint child late-contact scenario
+  "child_late_proportion_s4", "proportion", "ASD18e with suppressed values set to 4", "ASD16c; denominator suppression remains missing",  # Documents the upper child late-contact scenario
+  "child_late_published_proportion", "proportion", "Published ASD19e divided by 100", "Suppressed percentages remain missing",  # Documents the central published child late-contact outcome
+  "child_no_contact_proportion_complete_case", "proportion", "Observed rounded ASD18f", "Observed rounded ASD16c",  # Documents the child no-contact rounded-count complete case
+  "child_no_contact_proportion_s0", "proportion", "ASD18f with suppressed values set to 0", "ASD16c; denominator suppression remains missing",  # Documents the lower child no-contact scenario
+  "child_no_contact_proportion_s2", "proportion", "ASD18f with suppressed values set to 2", "ASD16c; denominator suppression remains missing",  # Documents the midpoint child no-contact scenario
+  "child_no_contact_proportion_s4", "proportion", "ASD18f with suppressed values set to 4", "ASD16c; denominator suppression remains missing",  # Documents the upper child no-contact scenario
+  "child_no_contact_published_proportion", "proportion", "Published ASD19f divided by 100", "Suppressed percentages remain missing",  # Documents the central published child no-contact outcome
+  "adult_late_proportion_complete_case", "proportion", "Observed rounded ASD18g", "Observed rounded ASD16e",  # Documents the adult late-contact rounded-count complete case
+  "adult_late_proportion_s0", "proportion", "ASD18g with suppressed values set to 0", "ASD16e; denominator suppression remains missing",  # Documents the lower adult late-contact scenario
+  "adult_late_proportion_s2", "proportion", "ASD18g with suppressed values set to 2", "ASD16e; denominator suppression remains missing",  # Documents the midpoint adult late-contact scenario
+  "adult_late_proportion_s4", "proportion", "ASD18g with suppressed values set to 4", "ASD16e; denominator suppression remains missing",  # Documents the upper adult late-contact scenario
+  "adult_late_published_proportion", "proportion", "Published ASD19g divided by 100", "Suppressed percentages remain missing",  # Documents the central published adult late-contact outcome
+  "adult_no_contact_proportion_complete_case", "proportion", "Observed rounded ASD18h", "Observed rounded ASD16e",  # Documents the adult no-contact rounded-count complete case
+  "adult_no_contact_proportion_s0", "proportion", "ASD18h with suppressed values set to 0", "ASD16e; denominator suppression remains missing",  # Documents the lower adult no-contact scenario
+  "adult_no_contact_proportion_s2", "proportion", "ASD18h with suppressed values set to 2", "ASD16e; denominator suppression remains missing",  # Documents the midpoint adult no-contact scenario
+  "adult_no_contact_proportion_s4", "proportion", "ASD18h with suppressed values set to 4", "ASD16e; denominator suppression remains missing",  # Documents the upper adult no-contact scenario
+  "adult_no_contact_published_proportion", "proportion", "Published ASD19h divided by 100", "Suppressed percentages remain missing",  # Documents the central published adult no-contact outcome
   "open_referrals_per_100k", "people per 100,000 residents", "ASD16", "Mid-2024 resident population"  # Documents population-standardised open referrals
 )  # Finishes documenting derived outcomes
+
+# Require every original and age-stratified derived outcome definition once.
+assert_true(  # Checks the fixed outcome metadata schema
+  nrow(outcome_codebook) == 44L &&  # Requires the original definitions plus eight age-prolonged variants
+    n_distinct(outcome_codebook$variable) == 44L,  # Requires unique derived variable names
+  "Outcome codebook does not contain all 44 planned definitions."  # Explains incomplete outcome metadata
+)  # Finishes checking outcome metadata
 
 # Save the outcome derivation details.
 write_csv(  # Writes outcome metadata to the analysis log

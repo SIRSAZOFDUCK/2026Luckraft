@@ -2,6 +2,9 @@
 .Rhistory
 .Rproj.user/
 
+# Downloaded archive of this repository
+/2026Luckraft.zip
+
 # Local package library restored from renv.lock
 renv/library/
 renv/staging/

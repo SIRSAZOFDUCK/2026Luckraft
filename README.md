@@ -15,11 +15,17 @@ This repository contains the R code supporting an ecological study of 106
 Sub-Integrated Care Board (Sub-ICB) Locations in England. The primary analysis
 examines the association between area deprivation and the published median time
 from referral for suspected autism to the first recorded attended care contact.
-Secondary analyses examine three measures of the open-referral backlog during
-2025.
+Secondary analyses examine child and adult waiting times, three all-age
+open-referral outcomes, and six age-stratified open-referral outcomes during
+2025. Child and adult prolonged-referral proportions use complete-case rounded
+ASD16c/ASD16b and ASD16e/ASD16d ratios; four contact outcomes use published
+ASD19e–h percentages. Disclosure-scenario and complete-panel analyses assess
+the sensitivity of the age-stratified results. Joint child/adult models formally
+compare the deprivation slopes for waiting time and the three open-referral
+concepts, with nominal and Holm-adjusted interaction P values reported.
 
 The study uses four non-overlapping quarterly waiting-time periods and 12
-monthly backlog cross-sections. It compares areas rather than individuals and
+monthly open-referral cross-sections. It compares areas rather than individuals and
 does not estimate individual socioeconomic inequalities or time to autism
 diagnosis.
 
@@ -77,9 +83,10 @@ renv/activate.R          Activates the project-local package library
 The entry point runs `R/00_analysis_settings.R` through
 `R/09_tables_and_figures.R` in order. Stages 00–03 check and prepare the inputs;
 stages 04–08 produce descriptive results, models, sensitivity analyses and
-diagnostics; stage 09 creates the manuscript tables and publication figures. The two
+diagnostics; `R/06_age_slope_comparisons.R` performs the formal age-interaction
+tests; and stage 09 creates the manuscript tables and publication figures. The two
 unnumbered files in `R/` contain functions shared by the waiting-time and
-backlog models.
+open-referral models.
 
 The analysis creates `data-derived/`, `logs/` and `output/` locally. Source
 data, generated data, logs and outputs are all excluded from version control.
@@ -132,25 +139,34 @@ manuscript display order.
 |---|---|---|
 | Table 1: area characteristics | `R/09_tables_and_figures.R` | `output/table1_manuscript.csv` |
 | Figure 1: observed waiting time | `R/09_tables_and_figures.R` | `output/figures/figure2_raw_waiting_time.png` and `output/figures/figure2_raw_waiting_time.pdf` |
-| Table 2: waiting-time models | `R/09_tables_and_figures.R` | `output/table2_waiting_time_models.csv` |
-| Figure 2: predicted waiting time | `R/09_tables_and_figures.R` | `output/figures/figure3_predicted_waiting_time.png` and `output/figures/figure3_predicted_waiting_time.pdf` |
-| Table 3: backlog models | `R/09_tables_and_figures.R` | `output/table3_backlog_models.csv` |
+| Table 2: primary and secondary age-specific waiting-time models | `R/09_tables_and_figures.R` | `output/table2_waiting_time_models.csv` |
+| Figure 2: continuous predicted waiting time across the observed IMD range | `R/05_waiting_time_models.R` and `R/09_tables_and_figures.R` | `output/figures/figure3_predicted_waiting_time.png`, `output/figures/figure3_predicted_waiting_time.pdf`, `output/figures/figure3_predicted_waiting_time_source.csv`, and `output/figures/figure3_predicted_waiting_time_imd_rug.csv` |
+| Table 3: all-age and age-stratified open-referral models | `R/09_tables_and_figures.R` | `output/table3_backlog_models.csv` |
+
+### Additional generated candidate figures
+
+| Candidate item | Script | Generated file |
+|---|---|---|
+| Waiting-time main-effects forest plot | `R/09_tables_and_figures.R` | `output/figures/figure4_waiting_time_forest.png`, `output/figures/figure4_waiting_time_forest.pdf`, and `output/figures/figure4_waiting_time_forest_source.csv` |
+| Recorded open-referral outcomes forest plot | `R/09_tables_and_figures.R` | `output/figures/figure5_open_referral_forest.png`, `output/figures/figure5_open_referral_forest.pdf`, and `output/figures/figure5_open_referral_forest_source.csv` |
 
 ### Supplementary material
 
 | Manuscript item | Script | Generated file |
 |---|---|---|
-| Table S1: sensitivity analyses | `R/09_tables_and_figures.R` | `output/table4_sensitivity_analyses.csv` |
-| Table S2: missingness comparison | `R/09_tables_and_figures.R` | `output/table_s1_missingness_comparison.csv` |
+| Table S1: sensitivity analyses, including age-stratified rounded-count 0/2/4, complete-case and balanced-panel checks | `R/09_tables_and_figures.R` | `output/table4_sensitivity_analyses.csv` |
+| Table S2: missingness comparison for waiting-time and open-referral panels | `R/09_tables_and_figures.R` | `output/table_s1_missingness_comparison.csv` |
 | Table S3: contacted-referral counts | `R/09_tables_and_figures.R` | `output/table_s2_contact_count_summary.csv` |
-| Table S4: national context | `R/09_tables_and_figures.R` | `output/table_s3_national_context.csv` |
-| Figure S1: outcome availability | `R/09_tables_and_figures.R` | `output/figures/figure1_outcome_availability.png` and `output/figures/figure1_outcome_availability.pdf` |
+| Table S4: national context, including published age-stratified ASD19e–h percentages | `R/09_tables_and_figures.R` | `output/table_s3_national_context.csv` |
+| Table S5: formal child-versus-adult deprivation-slope comparisons | `R/06_age_slope_comparisons.R` and `R/09_tables_and_figures.R` | `output/table_s5_age_slope_comparisons.csv`; complete numerical results are in `output/age_slope_comparison_results.csv` |
+| Figure S1: availability of all 12 modelled outcomes | `R/09_tables_and_figures.R` | `output/figures/figure1_outcome_availability.png`, `output/figures/figure1_outcome_availability.pdf`, and `output/figures/figure1_outcome_availability_source.csv` |
 | Figure S2: residuals versus fitted values | `R/08_model_diagnostics.R` | `output/diagnostics/primary_residuals_vs_fitted.png` |
 | Figure S3: residual Q-Q plot | `R/08_model_diagnostics.R` | `output/diagnostics/primary_qq.png` |
 | Figure S4: functional-form assessment | `R/08_model_diagnostics.R` | `output/diagnostics/primary_functional_form.png` |
 | Figure S5: cluster-level influence | `R/08_model_diagnostics.R` | `output/diagnostics/primary_cluster_dfbeta.png` |
-| Figure S6: backlog observed versus fitted values | `R/08_model_diagnostics.R` | `output/diagnostics/backlog_observed_vs_fitted.png` |
+| Figure S6: observed versus fitted values for nine central open-referral outcomes | `R/08_model_diagnostics.R` | `output/diagnostics/backlog_observed_vs_fitted.png` |
 | Figure S7: adjusted-model covariate correlations | `R/08_model_diagnostics.R` | `output/diagnostics/adjusted_covariate_correlations.png` |
+| Figure S8: child-to-adult comparison of deprivation slopes | `R/06_age_slope_comparisons.R` and `R/09_tables_and_figures.R` | `output/figures/figure_s8_age_slope_comparisons.png`, `output/figures/figure_s8_age_slope_comparisons.pdf`, and `output/figures/figure_s8_age_slope_comparisons_source.csv` |
 
 The CSV files are the authoritative table outputs. The R pipeline does not
 create formatted `.xlsx` publication workbooks; those presentation copies must
@@ -165,4 +181,3 @@ August 2026
 The R code was reviewed, cross-checked and reorganised into a clear sequence of scripts with assistance from [Claude Code](https://claude.com/claude-code) (Anthropic) and [Codex](https://openai.com/codex/) (OpenAI). Codex was also used to expand the code comments in plain English and to draft and structure this README.
 
 Saran Shantikumar is the guarantor for this repository and reviewed and approved the final code, data outputs and documentation before release.
-
